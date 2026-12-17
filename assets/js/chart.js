@@ -15,6 +15,14 @@
     bg: '#0d1526'
   };
 
+  function applyTheme() {
+    var light = !!(document.body && document.body.classList.contains('light'));
+    C.grid = light ? 'rgba(15,23,42,0.08)' : 'rgba(148,163,184,0.08)';
+    C.axis = light ? '#64748b' : '#7d8ea6';
+    C.text = light ? '#0f172a' : '#e6edf7';
+    C.bg = light ? '#ffffff' : '#0d1526';
+  }
+
   function fmtPrice(v) {
     if (!isFinite(v)) return '-';
     var a = Math.abs(v);
@@ -80,6 +88,7 @@
   };
 
   ReversalChart.prototype.draw = function () {
+    applyTheme();
     var box = setupCanvas(this.canvas);
     var ctx = box.ctx, w = box.w, h = box.h;
     ctx.clearRect(0, 0, w, h);
@@ -352,6 +361,7 @@
 
   // منحنى الأرباح والخسائر التراكمي بوحدة R
   function drawEquity(canvas, equity) {
+    applyTheme();
     var box = setupCanvas(canvas);
     var ctx = box.ctx, w = box.w, h = box.h;
     ctx.clearRect(0, 0, w, h);

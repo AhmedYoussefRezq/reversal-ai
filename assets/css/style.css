@@ -685,3 +685,125 @@ body.chart-fullscreen-on { overflow: hidden; }
   .news-when { margin-inline-start: auto; }
   .news-title, .headline-item a { overflow-wrap: anywhere; }
 }
+
+/* ===== اتجاه الفريمات ===== */
+.mtf-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mtf-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(10, 19, 35, 0.7);
+  min-width: 0;
+}
+.mtf-tf { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.mtf-trend { font-size: 15px; font-weight: 800; }
+.mtf-chg { font-size: 11.5px; direction: ltr; text-align: right; color: var(--muted); }
+
+/* ===== سجل الإشارات الحية ===== */
+.track-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.track-list { display: flex; flex-direction: column; gap: 6px; }
+.track-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(10, 19, 35, 0.6);
+  font-size: 12.5px;
+}
+.track-item .t-time { color: var(--muted); font-size: 11.5px; }
+.track-item .t-price { direction: ltr; unicode-bidi: plaintext; font-weight: 600; }
+.track-item .t-res { margin-inline-start: auto; }
+.track-note { margin-top: 9px; }
+
+/* ===== أدوات التفاصيل والملاحظات ===== */
+.detail-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.field textarea {
+  background: #0a1323;
+  color: var(--text);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  width: 100%;
+  resize: vertical;
+  min-height: 54px;
+}
+.risk-warn {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: #fcd34d;
+  background: rgba(245, 185, 66, 0.1);
+  border: 1px solid rgba(245, 185, 66, 0.3);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.fav-star { color: var(--gold); margin-inline-end: 3px; }
+.field-check { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+.field-check input { width: 18px; height: 18px; accent-color: var(--blue); }
+
+/* ===== نافذة الدليل ===== */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(3, 7, 15, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-box {
+  background: var(--card);
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  padding: 16px;
+  max-width: 480px;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+.help-steps { margin: 0 0 10px; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; color: #cfdaea; }
+
+/* ===== الوضع النهاري ===== */
+body.light {
+  --bg: #f2f5fa;
+  --card: #ffffff;
+  --card2: #eef2f8;
+  --line: rgba(15, 23, 42, 0.12);
+  --line2: rgba(15, 23, 42, 0.22);
+  --text: #0f172a;
+  --muted: #5b6b82;
+  background: radial-gradient(900px 420px at 85% -10%, rgba(79, 140, 255, 0.1), transparent 60%), var(--bg);
+}
+body.light .panel, body.light .card { background: #ffffff; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); }
+body.light .settings { background: #ffffff; }
+body.light .field input, body.light .field select, body.light .chat-form input, body.light .field textarea { background: #f7f9fc; color: var(--text); }
+body.light .chart-wrap, body.light .equity-wrap { background: #ffffff; }
+body.light .live-bar, body.light .chat-messages, body.light .stat, body.light .level, body.light .factors li,
+body.light .zone, body.light .news-item, body.light .headline-item, body.light .mtf-item, body.light .track-item { background: #f7f9fc; }
+body.light .chat-bubble { background: #f1f5fb; color: #1e293b; }
+body.light .chat-msg.user .chat-bubble { background: #dbeafe; color: #0f172a; }
+body.light .trades thead th { background: #eef2f8; }
+body.light .btn { background: #eef2f8; }
+body.light .btn.ghost { background: transparent; }
+body.light .btn:hover { background: #e2e8f2; }
+body.light .btn.primary { background: linear-gradient(135deg, #2563eb, #4f8cff); color: #fff; }
+body.light .badge { background: rgba(15, 23, 42, 0.06); }
+body.light .status { color: #1d4ed8; background: rgba(79, 140, 255, 0.08); }
+body.light .live-alert-main span { color: #1e293b; }
+body.light .rules-details { background: rgba(245, 185, 66, 0.08); }
+body.light .strategy-notes, body.light .rules, body.light .help-steps { color: #334155; }
+body.light .news-title, body.light .headline-item a { color: #1e3a8a; }
+body.light .live-chip { background: rgba(15, 23, 42, 0.05); }
+
+@media (max-width: 720px) {
+  .mtf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .track-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

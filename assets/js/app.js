@@ -8,6 +8,13 @@
   var BRIDGE_KEY = 'reversal-ai-bridge';
   var SOURCE_KEY = 'reversal-ai-source';
   var RISK_KEY = 'reversal-ai-risk';
+  var NOTIFY_KEY = 'reversal-ai-notify';
+  var FAV_KEY = 'reversal-ai-favs';
+  var NOTE_KEY = 'reversal-ai-notes';
+  var TRACK_KEY = 'reversal-ai-track';
+  var THEME_KEY = 'reversal-ai-theme';
+  var HELP_KEY = 'reversal-ai-help-seen';
+  var HIST_PREFIX = 'reversal-ai-hist-';
   var DEFAULT_BRIDGE = 'http://127.0.0.1:8766';
   var CLOUD_BASE = 'https://biquote.io';
   var CLOUD_SYMBOL = 'XAUUSD';
@@ -22,6 +29,11 @@
     filter: 'all',
     aiCfg: { provider: 'gemini', geminiKey: '', groqKey: '', models: { gemini: '', groq: '' } },
     risk: { balance: 0, riskPct: 1 },
+    notify: { tgToken: '', tgChat: '', blockNews: false },
+    favs: {},
+    notes: {},
+    tracked: [],
+    lastMtfLoad: 0,
     bridge: DEFAULT_BRIDGE,
     source: 'cloud', // cloud = سحابي (أي جهاز) | local = جسر Exness المحلي
     live: false,
@@ -145,6 +157,25 @@
     return getJson(CLOUD_BASE + path, timeoutMs || 12000);
   }
 
+  // ===================== تاريخ أطول: دمج الشموع الجديدة مع المخزنة في المتصفح =====================
+  function loadHist(key) {
+    try {
+      var arr = JSON.parse(localStorage.getItem(HIST_PREFIX + key) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function mergeHist(key, fresh) {
+    var map = {};
+    loadHist(key).concat(fresh || []).forEach(function (c) {
+      if (c && isFinite(c.time) && isFinite(c.open) && isFinite(c.high) && isFinite(c.low) && isFinite(c.close)) map[c.time] = c;
+    });
+    var all = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return a.time - b.time; });
+    if (all.length > 1500) all = all.slice(-1500);
+    try { localStorage.setItem(HIST_PREFIX + key, JSON.stringify(all)); } catch (e) { /* مساحة التخزين ممتلئة */ }
+    return all;
+  }
+
   // ===================== المصدر: سحابي (أي جهاز) =====================
   function fetchCloudRates(tf, count) {
     return cloudGet('/api/' + CLOUD_SYMBOL + '/ohlc?interval=' + encodeURIComponent(tf) + '&limit=' + count, 15000).then(function (data) {
@@ -159,7 +190,7 @@
       }).filter(function (c) { return isFinite(c.time) && isFinite(c.open) && isFinite(c.high) && isFinite(c.low) && isFinite(c.close); });
       closed.sort(function (a, b) { return a.time - b.time; });
       if (closed.length < 80) throw new Error('عدد الشموع الراجعة قليل (' + closed.length + ')');
-      return closed;
+      return mergeHist(tf, closed);
     });
   }
 
@@ -225,6 +256,7 @@
       });
       startTicker();
       loadNews();
+      loadMultiTf();
       setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز. التحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
     }).catch(function (err) {
       stopTicker();
@@ -291,11 +323,12 @@
     btn.disabled = true;
     bridgeGet('/api/rates?symbol=' + encodeURIComponent(symbol) + '&timeframe=' + encodeURIComponent(tf) + '&count=' + count, 20000).then(function (data) {
       if (!Array.isArray(data.candles) || data.candles.length < 80) throw new Error('عدد الشموع الراجعة من Exness قليل');
+      var merged = mergeHist('x' + data.symbol + '_' + data.timeframe, data.candles);
       state.live = true;
       state.tickFailures = 0;
       state.tick = null;
       state.prevBid = null;
-      applyCandles(data.candles, {
+      applyCandles(merged, {
         symbol: data.symbol,
         interval: data.timeframe,
         source: 'exness',
@@ -304,7 +337,8 @@
       startTicker();
       loadNews();
       loadStatus();
-      setStatus('متصل بمنصة Exness: تم تحليل ' + data.symbol + ' على فريم ' + (TF_LABEL[tf] || tf) + ' (' + data.candles.length + ' شمعة مقفولة). الشارت حي والتحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
+      loadMultiTf();
+      setStatus('متصل بمنصة Exness: تم تحليل ' + data.symbol + ' على فريم ' + (TF_LABEL[tf] || tf) + ' (' + merged.length + ' شمعة مقفولة). الشارت حي والتحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
     }).catch(function (err) {
       stopTicker();
       state.live = false;
@@ -326,7 +360,7 @@
   function startTicker() {
     stopTicker();
     refreshTick();
-    timers.tick = setInterval(refreshTick, state.source === 'local' ? 2000 : 3000);
+    timers.tick = setInterval(refreshTick, 2000);
     timers.auto = setInterval(refreshAnalysisNow, 20000);
   }
 
@@ -441,14 +475,21 @@
       var latest = a.setups.length ? a.setups[a.setups.length - 1] : null;
       if (latest && latest.time > state.lastSeenSetupTime) {
         state.lastSeenSetupTime = latest.time;
-        showLiveAlert(latest);
+        var newsNear = highImpactNewsNear(15);
+        if (state.notify.blockNews && newsNear) {
+          setStatus('إشارة جديدة (' + (latest.side === 'buy' ? 'شراء' : 'بيع') + ') اتأجل تنبيهها: فيه خبر قوي خلال ±15 دقيقة.', true);
+        } else {
+          showLiveAlert(latest, newsNear);
+          notifySignal(latest, newsNear);
+        }
       }
+      if (Date.now() - state.lastMtfLoad > 60000) loadMultiTf();
     }).catch(function () { /* تجاهل فشل التحديث المؤقت */ }).then(function () {
       state.refreshing = false;
     });
   }
 
-  function showLiveAlert(s) {
+  function showLiveAlert(s, newsNear) {
     state.selectedId = s.id;
     renderTable();
     renderChart();
@@ -457,7 +498,7 @@
     var dir = s.side === 'buy' ? 'شراء' : 'بيع';
     el.className = 'live-alert ' + s.side;
     el.innerHTML =       '<div class="live-alert-main"><strong>🔔 إشارة جديدة: ' + dir + ' ' + esc(state.meta.symbol) + ' على فريم ' + esc(TF_LABEL[state.meta.interval] || state.meta.interval) + '</strong>' +
-      '<span>الثقة ' + s.score + '/100 (' + esc(s.grade) + ') · دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · الهدف (2R) ' + fmt(s.tp2) + '</span></div>' +
+      '<span>الثقة ' + s.score + '/100 (' + esc(s.grade) + ') · دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · الهدف (2R) ' + fmt(s.tp2) + (newsNear ? ' · ⚠ خبر قوي قريب' : '') + '</span></div>' +
       '<div class="live-alert-actions"><button type="button" class="btn small" data-show-setup="' + s.id + '">اعرض على الشارت</button>' +
       '<button type="button" class="btn ghost small" data-close-alert="1">إغلاق</button></div>';
     el.classList.remove('hidden');
@@ -631,7 +672,9 @@
   }
 
   function strategyOptions(meta) {
-    return meta && isIntradayInterval(meta.interval) ? { sessionStart: 12, sessionEnd: 20 } : {};
+    var o = { lookbackBars: 1500 };
+    if (meta && isIntradayInterval(meta.interval)) { o.sessionStart = 12; o.sessionEnd = 20; }
+    return o;
   }
 
   function sessionNote(meta) {
@@ -675,6 +718,7 @@
       state.liveCandle = null;
     }
     renderAll();
+    updateTracked(candles, meta, a);
   }
 
   function getSelected() {
@@ -761,6 +805,7 @@
     if (state.filter !== 'all') {
       rows = rows.filter(function (s) {
         if (state.filter === 'buy' || state.filter === 'sell') return s.side === state.filter;
+        if (state.filter === 'fav') return !!state.favs[setupKey(s)];
         return s.status === state.filter;
       });
     }
@@ -770,7 +815,7 @@
       var dir = s.side === 'buy' ? '<span class="tag buy">شراء</span>' : '<span class="tag sell">بيع</span>';
       var gradeCls = s.score >= 80 ? 'g3' : (s.score >= 68 ? 'g2' : 'g1');
       html += '<tr data-id="' + s.id + '"' + sel + ' tabindex="0">' +
-        '<td>' + fmtDate(s.time) + '<div class="sub">' + fmtClock(s.time) + '</div></td>' +
+        '<td>' + (state.favs[setupKey(s)] ? '<span class="fav-star" title="مفضلة">★</span>' : '') + fmtDate(s.time) + '<div class="sub">' + fmtClock(s.time) + '</div></td>' +
         '<td>' + dir + '</td>' +
         '<td><span class="score ' + gradeCls + '">' + s.score + '</span><div class="sub">' + esc(s.grade) + '</div></td>' +
         '<td class="num">' + fmt(s.entry) + '</td>' +
@@ -799,6 +844,7 @@
       return;
     }
     var dir = s.side === 'buy' ? '<span class="tag buy">شراء</span>' : '<span class="tag sell">بيع</span>';
+    var isFav = !!state.favs[setupKey(s)];
     var stopPct = Math.abs(s.entry - s.stop) / s.entry * 100;
     var factorsHtml = s.factors.map(function (f) {
       return '<li class="' + (f.hit ? 'hit' : 'miss') + '">' +
@@ -818,7 +864,9 @@
         suggestedLotHtml(s) +
       '</div>' +
       '<div class="detail-row"><span class="muted">الحالة:</span> ' + statusBadge(s) + '</div>' +
-      '<h4>محفزات الانعكاس</h4><ul class="factors">' + factorsHtml + '</ul>';
+      '<h4>محفزات الانعكاس</h4><ul class="factors">' + factorsHtml + '</ul>' +
+      '<div class="detail-tools"><button id="btnFav" class="btn small ' + (isFav ? 'primary' : 'ghost') + '" type="button">' + (isFav ? '★ محفوظة في المفضلة' : '☆ حفظ في المفضلة') + '</button></div>' +
+      '<label class="field note-field"><span>ملاحظاتك على الصفقة</span><textarea id="noteInput" rows="2" placeholder="اكتب ملاحظتك هنا...">' + esc(state.notes[setupKey(s)] || '') + '</textarea></label>';
   }
 
   // ===================== الإحصائيات =====================
@@ -837,7 +885,12 @@
     var lot = suggestedLot(s);
     if (!lot) return '';
     var txt = lot.lots < 0.01 ? 'أقل من 0.01 لوت' : lot.lots.toFixed(2) + ' لوت';
-    return level('حجم العقد المقترح', txt + ' ($' + lot.riskUsd.toFixed(2) + ')', '');
+    var html = level('حجم العقد المقترح', txt + ' ($' + lot.riskUsd.toFixed(2) + ')', '') +
+      level('الربح المتوقع عند 2R', '+$' + (lot.riskUsd * 2).toFixed(2), 'up');
+    if ((+state.risk.riskPct || 0) > 3) {
+      html += '<div class="risk-warn">⚠ نسبة المخاطرة ' + state.risk.riskPct + '% عالية — يفضل 1–2% لكل صفقة.</div>';
+    }
+    return html;
   }
 
   function renderStats() {
@@ -929,6 +982,7 @@
       }
     } catch (e) { /* تجاهل */ }
     loadRiskCfg();
+    loadNotifyCfg();
     syncAiUi();
   }
 
@@ -1033,6 +1087,13 @@
     var pct = parseFloat($('accRisk').value);
     state.risk = { balance: isFinite(bal) && bal > 0 ? bal : 0, riskPct: isFinite(pct) && pct > 0 && pct <= 10 ? pct : 1 };
     try { localStorage.setItem(RISK_KEY, JSON.stringify(state.risk)); } catch (e) { /* تجاهل */ }
+    state.notify = {
+      tgToken: $('tgToken').value.trim(),
+      tgChat: $('tgChat').value.trim(),
+      blockNews: !!$('blockNews').checked
+    };
+    try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(state.notify)); } catch (e) { /* تجاهل */ }
+    syncNotifyUi();
     syncAiUi();
     applySourceUi();
     $('aiPanel').classList.add('hidden');
@@ -1168,6 +1229,254 @@
     setTimeout(function () { if (chart) chart.schedule(); }, 150);
   }
 
+  // ===================== الإشعارات =====================
+  function loadNotifyCfg() {
+    try {
+      var n = JSON.parse(localStorage.getItem(NOTIFY_KEY) || '{}') || {};
+      state.notify = { tgToken: String(n.tgToken || '').trim(), tgChat: String(n.tgChat || '').trim(), blockNews: !!n.blockNews };
+    } catch (e) { state.notify = { tgToken: '', tgChat: '', blockNews: false }; }
+    syncNotifyUi();
+  }
+
+  function syncNotifyUi() {
+    if ($('tgToken')) $('tgToken').value = state.notify.tgToken;
+    if ($('tgChat')) $('tgChat').value = state.notify.tgChat;
+    if ($('blockNews')) $('blockNews').checked = !!state.notify.blockNews;
+    var b = $('btnNotifPerm');
+    if (b) {
+      var granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+      b.textContent = granted ? 'إشعارات المتصفح: مفعّلة ✓' : 'تفعيل إشعارات المتصفح';
+    }
+  }
+
+  function requestNotifPerm() {
+    if (typeof Notification === 'undefined') { setStatus('المتصفح ده مش بيدعم الإشعارات.', true); return; }
+    Notification.requestPermission().then(function () { syncNotifyUi(); });
+  }
+
+  function sendTelegram(text) {
+    var n = state.notify || {};
+    if (!n.tgToken || !n.tgChat) return;
+    fetch('https://api.telegram.org/bot' + encodeURIComponent(n.tgToken) + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: n.tgChat, text: text })
+    }).catch(function () { /* تجاهل */ });
+  }
+
+  function notifySignal(s, newsNear) {
+    var dir = s.side === 'buy' ? 'شراء' : 'بيع';
+    var title = 'إشارة ' + dir + ' ' + state.meta.symbol + ' · ' + (TF_LABEL[state.meta.interval] || state.meta.interval);
+    var body = 'دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · هدف 2R ' + fmt(s.tp2) + ' · ثقة ' + s.score + '/100' + (newsNear ? ' · ⚠ خبر قوي قريب' : '');
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try { new Notification(title, { body: body, tag: 'reversal-' + s.time + s.side }); } catch (e) { /* تجاهل */ }
+    }
+    sendTelegram('🔔 ' + title + '\n' + body);
+  }
+
+  function highImpactNewsNear(minutes) {
+    var now = Date.now(), w = (minutes || 15) * 60000;
+    return (state.news || []).some(function (it) {
+      return it && it.impact === 'High' && it.timeMode === 'exact' && it.date >= now - w && it.date <= now + w;
+    });
+  }
+
+  // ===================== اتجاه الفريمات =====================
+  function computeTrend(candles) {
+    if (!candles || candles.length < 30) return null;
+    var closes = candles.map(function (c) { return c.close; });
+    var e20 = E.ema(closes, 20), e50 = E.ema(closes, 50), e200 = E.ema(closes, Math.min(200, closes.length - 1));
+    var li = closes.length - 1;
+    var dir = 'range', label = 'عرضي';
+    if (e200[li] !== null && e50[li] !== null && e20[li] !== null) {
+      if (e20[li] > e50[li] && e50[li] > e200[li] && closes[li] > e50[li]) { dir = 'up'; label = 'صاعد'; }
+      else if (e20[li] < e50[li] && e50[li] < e200[li] && closes[li] < e50[li]) { dir = 'down'; label = 'هابط'; }
+    }
+    var ch = closes.length > 24 ? (closes[li] - closes[li - 24]) / closes[li - 24] * 100 : 0;
+    return { dir: dir, label: label, changePct: ch };
+  }
+
+  function loadMultiTf() {
+    var grid = $('mtfGrid');
+    if (!grid) return;
+    if (state.meta.source !== 'cloud' && state.meta.source !== 'exness') {
+      grid.innerHTML = '<p class="muted small-text">اتجاه الفريمات متاح مع البيانات الحية (سحابي أو Exness).</p>';
+      return;
+    }
+    state.lastMtfLoad = Date.now();
+    var src = state.meta.source;
+    var sym = state.meta.symbol;
+    var tfs = ['15m', '1h', '4h', '1d'];
+    var jobs = tfs.map(function (tf) {
+      var req = src === 'cloud'
+        ? fetchCloudRates(tf, DATA_COUNT)
+        : bridgeGet('/api/rates?symbol=' + encodeURIComponent(sym) + '&timeframe=' + encodeURIComponent(tf) + '&count=' + DATA_COUNT, 20000).then(function (d) { return d.candles || []; });
+      return req.then(function (c) { return { tf: tf, t: computeTrend(c) }; }).catch(function () { return { tf: tf, t: null }; });
+    });
+    Promise.all(jobs).then(function (res) {
+      if (state.meta.source !== src) return;
+      grid.innerHTML = res.map(function (r) {
+        if (!r.t) return '<div class="mtf-item"><span class="mtf-tf">' + TF_LABEL[r.tf] + '</span><span class="mtf-trend muted">—</span></div>';
+        var cls = r.t.dir === 'up' ? 'up' : (r.t.dir === 'down' ? 'down' : 'neutral');
+        return '<div class="mtf-item"><span class="mtf-tf">' + TF_LABEL[r.tf] + '</span>' +
+          '<span class="mtf-trend ' + cls + '">' + r.t.label + '</span>' +
+          '<span class="mtf-chg ' + (r.t.changePct >= 0 ? 'up' : 'down') + '">' + (r.t.changePct >= 0 ? '+' : '') + r.t.changePct.toFixed(2) + '%</span></div>';
+      }).join('');
+      $('mtfUpdated').textContent = 'آخر تحديث ' + fmtClock(Date.now());
+    });
+  }
+
+  // ===================== سجل الإشارات الحية =====================
+  function loadTracked() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(TRACK_KEY) || '[]');
+      state.tracked = Array.isArray(arr) ? arr : [];
+    } catch (e) { state.tracked = []; }
+  }
+
+  function saveTracked() {
+    if (state.tracked.length > 200) state.tracked = state.tracked.slice(0, 200);
+    try { localStorage.setItem(TRACK_KEY, JSON.stringify(state.tracked)); } catch (e) { /* تجاهل */ }
+  }
+
+  function trackKey(meta, s) {
+    return [meta.symbol, meta.interval, s.time, s.side].join('|');
+  }
+
+  function updateTracked(candles, meta, a) {
+    if (!meta || (meta.source !== 'cloud' && meta.source !== 'exness')) return;
+    if (!a || !a.ok || !Array.isArray(candles)) return;
+    var changed = false;
+    var minTime = Date.now() - 7 * 86400000;
+    var byKey = {};
+    state.tracked.forEach(function (t) { byKey[t.key] = t; });
+    a.setups.forEach(function (s) {
+      if (s.time < minTime) return;
+      var k = trackKey(meta, s);
+      if (byKey[k]) return;
+      var item = {
+        key: k, symbol: meta.symbol, interval: meta.interval, time: s.time, side: s.side,
+        score: s.score, entry: s.entry, stop: s.stop, target: s.tp2, status: 'open', resultR: 0, addedAt: Date.now()
+      };
+      state.tracked.unshift(item);
+      byKey[k] = item;
+      changed = true;
+    });
+    state.tracked.forEach(function (t) {
+      if (t.status !== 'open') return;
+      if (t.symbol !== meta.symbol || t.interval !== meta.interval) return;
+      for (var i = 0; i < candles.length; i++) {
+        var c = candles[i];
+        if (c.time <= t.time) continue;
+        if (t.side === 'buy') {
+          if (c.low <= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; changed = true; break; }
+          if (c.high >= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; changed = true; break; }
+        } else {
+          if (c.high >= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; changed = true; break; }
+          if (c.low <= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; changed = true; break; }
+        }
+      }
+    });
+    if (changed) saveTracked();
+    renderTracked();
+  }
+
+  function renderTracked() {
+    var list = $('trackList');
+    if (!list) return;
+    var items = state.tracked || [];
+    var closed = items.filter(function (t) { return t.status !== 'open'; });
+    var wins = closed.filter(function (t) { return t.resultR > 0; }).length;
+    var losses = closed.filter(function (t) { return t.resultR < 0; }).length;
+    var totalR = closed.reduce(function (sum, t) { return sum + (t.resultR || 0); }, 0);
+    $('trackBadge').textContent = items.length + ' إشارة';
+    $('trackStats').innerHTML = [
+      ['إجمالي الإشارات', items.length],
+      ['مكتملة (ربح / خسارة)', wins + ' / ' + losses],
+      ['نسبة النجاح', closed.length ? (wins / closed.length * 100).toFixed(1) + '%' : '—'],
+      ['إجمالي النتائج', closed.length ? (totalR >= 0 ? '+' : '') + totalR.toFixed(1) + 'R' : '—']
+    ].map(function (it) { return '<div class="stat"><span class="slabel">' + it[0] + '</span><span class="sval">' + it[1] + '</span></div>'; }).join('');
+    if (!items.length) {
+      list.innerHTML = '<p class="empty">لسه مفيش إشارات مسجلة. أي إشارة جديدة تظهر على الموقع هتتسجل هنا تلقائياً.</p>';
+      return;
+    }
+    list.innerHTML = items.slice(0, 10).map(function (t) {
+      var dir = t.side === 'buy' ? '<span class="tag buy">شراء</span>' : '<span class="tag sell">بيع</span>';
+      var st = t.status === 'win' ? '<span class="tag win">ربح +' + t.resultR + 'R</span>' : (t.status === 'loss' ? '<span class="tag loss">خسارة -1R</span>' : '<span class="tag open">مفتوحة</span>');
+      return '<div class="track-item">' + dir +
+        '<span class="t-time">' + fmtDate(t.time) + ' ' + fmtClock(t.time) + ' · ' + esc(TF_LABEL[t.interval] || t.interval) + '</span>' +
+        '<span class="t-price">' + fmt(t.entry) + ' → ' + fmt(t.target) + '</span>' +
+        '<span class="t-res">' + st + '</span></div>';
+    }).join('');
+  }
+
+  // ===================== المفضلة والملاحظات والتصدير =====================
+  function setupKey(s) {
+    return [state.meta.symbol, state.meta.interval, s.time, s.side].join('|');
+  }
+
+  function loadFavNotes() {
+    try { state.favs = JSON.parse(localStorage.getItem(FAV_KEY) || '{}') || {}; } catch (e) { state.favs = {}; }
+    try { state.notes = JSON.parse(localStorage.getItem(NOTE_KEY) || '{}') || {}; } catch (e) { state.notes = {}; }
+  }
+
+  function exportCsv() {
+    var a = state.analysis;
+    if (!a || !a.ok) return;
+    var rows = a.setups.slice().sort(function (x, y) { return y.index - x.index; });
+    if (state.filter !== 'all') {
+      rows = rows.filter(function (s) {
+        if (state.filter === 'buy' || state.filter === 'sell') return s.side === state.filter;
+        if (state.filter === 'fav') return !!state.favs[setupKey(s)];
+        return s.status === state.filter;
+      });
+    }
+    var lines = ['time,side,score,entry,stop,target_2R,status,resultR'];
+    rows.forEach(function (s) {
+      lines.push([new Date(s.time).toISOString(), s.side, s.score, s.entry, s.stop, s.tp2, s.status, s.resultR].join(','));
+    });
+    var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var aEl = document.createElement('a');
+    aEl.href = url;
+    aEl.download = 'gold-signals-' + (state.meta.interval || 'tf') + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(aEl);
+    aEl.click();
+    document.body.removeChild(aEl);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  // ===================== الوضع النهاري والدليل =====================
+  function loadTheme() {
+    var t = '';
+    try { t = localStorage.getItem(THEME_KEY) || ''; } catch (e) { /* تجاهل */ }
+    document.body.classList.toggle('light', t === 'light');
+    syncThemeBtn();
+  }
+
+  function syncThemeBtn() {
+    var b = $('btnTheme');
+    if (b) b.textContent = document.body.classList.contains('light') ? '🌙 ليلي' : '☀ نهاري';
+  }
+
+  function toggleTheme() {
+    var light = !document.body.classList.contains('light');
+    document.body.classList.toggle('light', light);
+    try { localStorage.setItem(THEME_KEY, light ? 'light' : 'dark'); } catch (e) { /* تجاهل */ }
+    syncThemeBtn();
+    if (chart) chart.schedule();
+    renderStats();
+  }
+
+  function showHelp() {
+    if ($('helpModal')) $('helpModal').classList.remove('hidden');
+  }
+
+  function hideHelp() {
+    if ($('helpModal')) $('helpModal').classList.add('hidden');
+    try { localStorage.setItem(HELP_KEY, '1'); } catch (e) { /* تجاهل */ }
+  }
+
   // ===================== المساعد الذكي (شات) =====================
   function chatScroll() {
     var box = $('chatMessages');
@@ -1209,6 +1518,16 @@
     var a = state.analysis;
     if (!a || !a.ok) return 'التحليل لسه بيتحمل. استنى ثانية وحاول تاني.';
     var text = String(q || '');
+    if (/لخص|3 نقاط|ثلاث/.test(text)) {
+      var p0 = state.tick && isFinite(state.tick.bid) ? state.tick.bid : a.last.price;
+      var ls = a.setups.length ? a.setups[a.setups.length - 1] : null;
+      return [
+        '1) الاتجاه: ' + a.trend.label + ' على الفريم الحالي، والفريم الأعلى ' + (a.trend.htfLabel || '-') + '، والسعر ' + fmt(p0) + '.',
+        '2) الزخم: RSI ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') + ' وATR ' + fmt(a.last.atr) + '.',
+        '3) آخر إشارة: ' + (ls ? (ls.side === 'buy' ? 'شراء' : 'بيع') + ' بثقة ' + ls.score + ' عند ' + fmt(ls.entry) + ' وهدف 2R عند ' + fmt(ls.tp2) + '.' : 'لا توجد إشارة حالياً.'),
+        'ده ملخص تعليمي مش نصيحة استثمارية.'
+      ].join('\n');
+    }
     if (/دعم|مقاومة|مناطق|منطقة/.test(text)) {
       var price = state.tick && isFinite(state.tick.bid) ? state.tick.bid : a.last.price;
       var zones = a.zones || [];
@@ -1239,7 +1558,7 @@
     }
     chatPush('user', text);
     chatState.history.push({ role: 'user', content: text });
-    if (chatState.history.length > 12) chatState.history = chatState.history.slice(-12);
+    if (chatState.history.length > 20) chatState.history = chatState.history.slice(-20);
     if (!activeKey()) {
       var ans = chatLocalAnswer(text);
       chatPush('assistant', ans);
@@ -1401,6 +1720,64 @@
       });
       renderTable();
     });
+
+    // ===== المفضلة والملاحظات =====
+    $('detailBody').addEventListener('click', function (e) {
+      if (!e.target.closest('#btnFav')) return;
+      var s = getSelected();
+      if (!s) return;
+      var k = setupKey(s);
+      if (state.favs[k]) delete state.favs[k]; else state.favs[k] = 1;
+      try { localStorage.setItem(FAV_KEY, JSON.stringify(state.favs)); } catch (err) { /* تجاهل */ }
+      renderDetail();
+      renderTable();
+    });
+    $('detailBody').addEventListener('input', function (e) {
+      if (e.target.id !== 'noteInput') return;
+      var s = getSelected();
+      if (!s) return;
+      var k = setupKey(s);
+      var v = e.target.value;
+      if (v.trim()) state.notes[k] = v; else delete state.notes[k];
+      try { localStorage.setItem(NOTE_KEY, JSON.stringify(state.notes)); } catch (err) { /* تجاهل */ }
+    });
+    $('btnExportCsv').addEventListener('click', exportCsv);
+
+    // ===== سجل الإشارات الحية =====
+    $('btnClearTrack').addEventListener('click', function () {
+      state.tracked = [];
+      saveTracked();
+      renderTracked();
+    });
+
+    // ===== الإشعارات =====
+    $('btnNotifPerm').addEventListener('click', requestNotifPerm);
+
+    // ===== الوضع النهاري والدليل =====
+    $('btnTheme').addEventListener('click', toggleTheme);
+    $('btnHelp').addEventListener('click', showHelp);
+    $('btnCloseHelp').addEventListener('click', hideHelp);
+    $('helpModal').addEventListener('click', function (e) {
+      if (e.target === this) hideHelp();
+    });
+
+    // ===== تثبيت التطبيق (PWA) =====
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      state.installPrompt = e;
+      $('btnInstall').classList.remove('hidden');
+    });
+    $('btnInstall').addEventListener('click', function () {
+      if (!state.installPrompt) return;
+      state.installPrompt.prompt();
+      state.installPrompt.userChoice.then(function () {
+        state.installPrompt = null;
+        $('btnInstall').classList.add('hidden');
+      });
+    });
+    window.addEventListener('appinstalled', function () {
+      $('btnInstall').classList.add('hidden');
+    });
   }
 
   function startStatusPolling() {
@@ -1417,12 +1794,22 @@
   }
 
   function boot() {
+    loadTheme();
     loadAiCfg();
     loadSourceCfg();
+    loadFavNotes();
+    loadTracked();
+    renderTracked();
     bind();
     initChat();
     timers.clock = setInterval(updateCountdown, 1000);
     runDemo();
+    var helpSeen = '';
+    try { helpSeen = localStorage.getItem(HELP_KEY) || ''; } catch (e) { /* تجاهل */ }
+    if (!helpSeen) showHelp();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* تجاهل */ });
+    }
     if (state.source === 'cloud') {
       runLive();
     } else {

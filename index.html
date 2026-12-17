@@ -7,7 +7,11 @@
   <meta name="description" content="موقع لتحليل الذهب XAUUSD من الموبايل أو الكمبيوتر بدون أي برامج: شارت وأسعار مباشرة وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
   <meta name="theme-color" content="#070b14">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1526'/%3E%3Cpath d='M46 22a16 16 0 1 0 2 18' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M46 14v10H36' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/css/style.css?v=9">
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="انعكاسات الذهب">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <link rel="stylesheet" href="assets/css/style.css?v=10">
 </head>
 <body>
 <div class="app">
@@ -23,6 +27,9 @@
     <div class="top-actions">
       <span id="accountBadge" class="badge hidden">—</span>
       <span id="aiBadge" class="badge">محرك محلي</span>
+      <button id="btnInstall" class="btn ghost small hidden" type="button">📲 تثبيت</button>
+      <button id="btnTheme" class="btn ghost small" type="button" title="تبديل الوضع">☀ نهاري</button>
+      <button id="btnHelp" class="btn ghost small" type="button" title="دليل سريع">؟</button>
       <button id="btnSettings" class="btn ghost small" type="button">⚙ الإعدادات</button>
     </div>
   </header>
@@ -71,8 +78,24 @@
         <input id="accBalance" type="number" min="0" step="1" placeholder="مثال: 1000" autocomplete="off" dir="ltr">
       </label>
       <label class="field">
-        <span>نسبة المخاطرة لكل صفقة %</span>
+        <span>نسبة المخاطرة لكل صفقة % (يفضل 1–2%)</span>
         <input id="accRisk" type="number" min="0.1" max="10" step="0.1" value="1" autocomplete="off" dir="ltr">
+      </label>
+      <div class="field">
+        <span>إشعارات المتصفح</span>
+        <button id="btnNotifPerm" class="btn ghost" type="button">تفعيل إشعارات المتصفح</button>
+      </div>
+      <label class="field">
+        <span>Telegram Bot Token (اختياري — لإشعارات على الموبايل)</span>
+        <input id="tgToken" type="text" placeholder="123456:ABC..." autocomplete="off" spellcheck="false" dir="ltr">
+      </label>
+      <label class="field">
+        <span>Telegram Chat ID (اختياري)</span>
+        <input id="tgChat" type="text" placeholder="123456789" autocomplete="off" spellcheck="false" dir="ltr">
+      </label>
+      <label class="field field-check">
+        <span>تجاهل الإشارات وقت الأخبار القوية (±15 دقيقة)</span>
+        <input id="blockNews" type="checkbox">
       </label>
       <div class="field field-btn">
         <button id="btnSaveAi" class="btn primary" type="button">حفظ الإعدادات</button>
@@ -108,6 +131,14 @@
         <span class="sub"><span id="sumTotalRSub">—</span> · نسبة النجاح <b id="sumWinRate">—</b> <span id="sumWinRateSub" class="muted"></span></span>
       </div>
     </div>
+  </section>
+
+  <section class="panel mtf-card" id="mtfCard" aria-label="اتجاه الفريمات">
+    <div class="card-head">
+      <h2>اتجاه الفريمات</h2>
+      <span class="muted small-text" id="mtfUpdated"></span>
+    </div>
+    <div class="mtf-grid" id="mtfGrid"><p class="muted small-text">جارٍ حساب اتجاه الفريمات...</p></div>
   </section>
 
   <section class="panel toolbar" aria-label="بيانات الذهب">
@@ -194,6 +225,7 @@
         <button type="button" class="chip" data-q="حلل آخر إشارة">حلل آخر إشارة</button>
         <button type="button" class="chip" data-q="أقرب دعم ومقاومة">أقرب دعم ومقاومة</button>
         <button type="button" class="chip" data-q="خطة دخول ووقف">خطة دخول ووقف</button>
+        <button type="button" class="chip" data-q="لخص لي السوق في 3 نقاط">لخص السوق في 3 نقاط</button>
       </div>
       <form class="chat-form" id="chatForm">
         <input id="chatInput" type="text" placeholder="اسأل عن الذهب أو عن الصفقة..." autocomplete="off">
@@ -223,6 +255,8 @@
         <button class="chip" data-filter="win" type="button">رابحة</button>
         <button class="chip" data-filter="loss" type="button">خاسرة</button>
         <button class="chip" data-filter="open" type="button">مفتوحة</button>
+        <button class="chip" data-filter="fav" type="button">⭐ المفضلة</button>
+        <button id="btnExportCsv" class="btn ghost small" type="button">تصدير CSV</button>
       </div>
     </div>
     <div class="table-wrap">
@@ -246,6 +280,16 @@
       «النتيجة» اختبار تاريخي آلي: الهدف (2R) ربح +2R إذا تحقق قبل الوقف، والوقف خسارة -1R، والمفتوحة لم تصل لنتيجة خلال آخر 60 شمعة.
       كل الصفقات بهدف واحد 2R والعائد 1:2. الإشارات المعاكسة للاتجاه العام مستبعدة.
     </p>
+  </section>
+
+  <section class="panel track-card" id="trackCard" aria-label="سجل الإشارات الحية">
+    <div class="card-head wrap-head">
+      <h2>سجل الإشارات الحية <span class="badge" id="trackBadge">0</span></h2>
+      <button id="btnClearTrack" class="btn ghost small" type="button">مسح السجل</button>
+    </div>
+    <div class="track-stats" id="trackStats"></div>
+    <div class="track-list" id="trackList"></div>
+    <p class="muted small-text track-note">كل إشارة تظهر على الموقع تُسجَّل هنا وتتحدث نتيجتها تلقائياً لما يتحقق هدف 2R أو الوقف. السجل محفوظ في متصفحك فقط.</p>
   </section>
 
   <section class="two-col">
@@ -310,9 +354,26 @@
   </footer>
 </div>
 
+<div id="helpModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="دليل سريع">
+  <div class="modal-box">
+    <div class="card-head">
+      <h2>دليل سريع</h2>
+      <button id="btnCloseHelp" class="btn ghost small" type="button">إغلاق</button>
+    </div>
+    <ol class="help-steps">
+      <li>اختار الفريم واضغط «تحليل الذهب الآن».</li>
+      <li>الشارت يعرض الشموع والإشارات، والجدول تحت فيه كل الصفقات.</li>
+      <li>اضغط على أي صفقة تشوف خطتها: الدخول والوقف والهدف 2R.</li>
+      <li>اسأل المساعد الذكي في أي وقت — الشرح المحلي شغال بدون مفتاح.</li>
+      <li>من الإعدادات: مفاتيح الذكاء الاصطناعي، الإشعارات، وحاسبة حجم العقد.</li>
+    </ol>
+    <p class="muted small-text">التحليل تعليمي وليس نصيحة استثمارية.</p>
+  </div>
+</div>
+
 <script src="assets/js/engine.js?v=5"></script>
-<script src="assets/js/chart.js?v=8"></script>
-<script src="assets/js/ai.js?v=11"></script>
-<script src="assets/js/app.js?v=14"></script>
+<script src="assets/js/chart.js?v=9"></script>
+<script src="assets/js/ai.js?v=12"></script>
+<script src="assets/js/app.js?v=15"></script>
 </body>
 </html>
