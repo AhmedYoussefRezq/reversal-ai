@@ -1779,7 +1779,7 @@
       if (z.price <= price && (!sup || z.price > sup.price)) sup = z;
       if (z.price >= price && (!res || z.price < res.price)) res = z;
     });
-    var chartLines = AI.chartSummary ? AI.chartSummary(a, state.tick).split('\n').slice(0, 4).map(function (l) { return l.replace(/^[-•]\s*/, ''); }).join(' ') : '-';
+    var chartLines = AI.chartSummary(a, state.tick).split('\n').slice(0, 4).map(function (l) { return l.replace(/^[-•]\s*/, ''); }).join(' ');
     var newsBrief = (state.newsWarn ? state.newsWarn + ' ' : '') + aiNewsText().split('\n').slice(0, 4).map(function (l) { return l.replace(/^[-•]\s*/, ''); }).join(' · ');
     var lines = [
       '🧠 تحليل مدمج (تحليل + شارت + أخبار):',
@@ -1797,7 +1797,7 @@
     var a = state.analysis;
     if (!a || !a.ok) return 'التحليل لسه بيتحمل. استنى ثانية وحاول تاني.';
     var text = String(q || '');
-    if (/مدمج|كامل|شامل|دمج|كل حاجة|حلل السوق/.test(text) && !/لخص يومي/.test(text)) {
+    if (/مدمج|كامل|شامل|دمج|كل حاجة|حلل السوق/.test(text)) {
       return combinedLocalAnalysis();
     }
     if (/ماذا لو|what if|إذا كسر|اذا كسر/i.test(text)) {

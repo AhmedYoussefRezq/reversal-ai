@@ -44,13 +44,6 @@
       var pct = Math.round((price - r60.lo) / (r60.hi - r60.lo) * 100);
       lines.push('- موقع السعر داخل نطاق آخر 60 شمعة: ' + pct + '% (0% = أدنى النطاق، 100% = أعلاه).');
     }
-    var openNow = (a.setups || []).filter(function (s) { return s.status === 'open'; });
-    if (openNow.length) {
-      var s = openNow[openNow.length - 1];
-      lines.push('- صفقة مفتوحة ظاهرة على الشارت: ' + sideLabel(s.side) + ' ثقة ' + s.score + ' · دخول ' + f(s.entry) + ' · وقف ' + f(s.stop) + ' · هدف ' + f(s.tp2) + '.');
-    } else {
-      lines.push('- لا توجد صفقة مفتوحة ظاهرة على الشارت حالياً.');
-    }
     return lines.join('\n');
   }
 
@@ -134,45 +127,6 @@
     if (newsWarn) lines.push(newsWarn);
     lines.push('تنبيه: قراءة آلية تعليمية وليست نصيحة استثمارية.');
     return lines.join('\n');
-  }
-
-  function buildPrompt(setup, a, meta) {
-    var factors = setup.factors.filter(function (x) { return x.hit; }).map(function (x) { return '- ' + x.detail; }).join('\n');
-    var missed = setup.factors.filter(function (x) { return !x.hit; }).map(function (x) { return x.detail; }).join('؛ ');
-    return [
-      'أنت محلل فني محترف. حلّل إشارة تداول مستخرجة من استراتيجية "انعكاسات" على الذهب واكتب تقريراً مختصراً بالعربية الفصحى المبسطة.',
-      'الرمز: ' + (meta.symbol || '-') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
-      'الإشارة: ' + sideLabel(setup.side),
-      'درجة الثقة الآلية: ' + setup.score + '/100 (' + setup.grade + ')',
-      'الدخول: ' + f(setup.entry) + ' | الوقف: ' + f(setup.stop) + ' | الهدف (' + setup.rr2 + 'R): ' + f(setup.tp2) + ' | العائد 1:' + setup.rr2,
-      'الاتجاه العام: ' + a.trend.label + ' | RSI: ' + (setup.rsi !== null ? setup.rsi.toFixed(1) : '-') + ' | ATR: ' + f(setup.atr),
-      'المحفزات المتحققة:\n' + factors,
-      'عوامل غير متوفرة: ' + (missed || 'لا شيء'),
-      'نتيجة الاختبار التاريخي: ' + ({ win: 'ربح', loss: 'خسارة', be: 'تعادل', open: 'مفتوحة' }[setup.status] || setup.status) + ' (' + setup.resultR.toFixed(2) + 'R)',
-      '',
-      'اكتب بأسلوب منظم من 5 نقاط قصيرة: 1) قراءة الانعكاس 2) قوة الإشارة ومدى اتفاقها مع الاتجاه العام 3) خطة الدخول وإدارة المخاطر 4) شرط إلغاء الفكرة 5) تحذير مخاطر موجز. لا تزيد عن 180 كلمة، ولا تعِد صياغة الأرقام فقط.'
-    ].join('\n');
-  }
-
-  function buildLivePrompt(a, tick, meta, newsWarn) {
-    var price = tick && isFinite(tick.bid) ? tick.bid : a.last.price;
-    var zones = (a.zones || []).map(function (z) {
-      return '- ' + (z.kind === 'support' ? 'دعم' : (z.kind === 'resistance' ? 'مقاومة' : 'محايدة')) + ' عند ' + f(z.price) + ' (' + z.touches + ' لمسات)';
-    }).join('\n');
-    var recent = a.setups.slice(-3).map(function (s) {
-      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' (وقف ' + f(s.stop) + '، هدف ' + s.rr2 + 'R عند ' + f(s.tp2) + ')';
-    }).join('\n');
-    return [
-      'أنت محلل فني محترف للذهب XAUUSD. اكتب "قراءة مباشرة" قصيرة للسوق الآن بالعربية الفصحى المبسطة.',
-      'الرمز: ' + (meta.symbol || 'XAUUSD') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
-      'السعر الحالي: ' + f(price) + ' | الاتجاه العام: ' + a.trend.label + ' | تغير آخر 24 شمعة: ' + a.trend.changePct.toFixed(2) + '%',
-      'RSI: ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') + ' | ATR: ' + f(a.last.atr),
-      'مناطق الدعم والمقاومة:\n' + (zones || '- لا توجد'),
-      'آخر إشارات الانعكاس المستخرجة:\n' + (recent || '- لا توجد'),
-      newsWarn ? 'تنبيه أخبار: ' + newsWarn : 'لا يوجد تنبيه أخبار قريب.',
-      '',
-      'اكتب 4 نقاط قصيرة فقط: 1) قراءة الاتجاه والزخم الآن 2) أقرب مستويين مهمين للسعر 3) سيناريو شراء مشروط بمستوى ووقف واضح 4) سيناريو بيع مشروط بمستوى ووقف واضح. أقل من 160 كلمة، واذكر الأرقام بالأرقام. لا تعطي وعوداً بالربح.'
-    ].join('\n');
   }
 
   // ===== اختيار الموديل تلقائياً =====
@@ -275,39 +229,6 @@
     });
   }
 
-  function sendLLM(provider, key, model, prompt, maxTokens) {
-    var label = provider === 'groq' ? 'Groq' : 'Gemini';
-    var url, options;
-    if (provider === 'groq') {
-      // Groq متوافق مع صيغة OpenAI
-      url = 'https://api.groq.com/openai/v1/chat/completions';
-      options = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-        body: JSON.stringify({
-          model: model,
-          temperature: 0.4,
-          max_tokens: maxTokens || 700,
-          messages: [
-            { role: 'system', content: 'أنت محلل فني عربي مختصر وواضح. لا تعطي وعوداً بالربح.' },
-            { role: 'user', content: prompt }
-          ]
-        })
-      };
-    } else {
-      url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
-      options = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens || 900 }
-        })
-      };
-    }
-    return fetch(url, options).then(function (res) { return parseLLMResponse(res, provider, label, model); });
-  }
-
   // محادثة: messages = [{role:'system'|'user'|'assistant', content}] — نفس الموديل المختار تلقائياً
   function sendChatLLM(provider, key, model, messages, maxTokens) {
     var label = provider === 'groq' ? 'Groq' : 'Gemini';
@@ -372,16 +293,6 @@
     return attempt();
   }
 
-  function requestLLM(prompt, cfg, maxTokens) {
-    var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
-    var key = (provider === 'groq' ? cfg.groqKey : cfg.geminiKey) || '';
-    var label = provider === 'groq' ? 'Groq' : 'Gemini';
-    if (!key) return Promise.reject(new Error('أضف مفتاح ' + label + ' من الإعدادات أولاً.'));
-    return withModelFallback(provider, key, cfg, function (model) {
-      return sendLLM(provider, key, model, prompt, maxTokens);
-    });
-  }
-
   // بناء سياق المحادثة من حالة السوق الحالية
   function chatContext(a, tick, meta, newsWarn, extra) {
     var price = tick && isFinite(tick.bid) ? tick.bid : a.last.price;
@@ -389,7 +300,7 @@
       return '- ' + (z.kind === 'support' ? 'دعم' : (z.kind === 'resistance' ? 'مقاومة' : 'محايدة')) + ' عند ' + f(z.price) + ' (' + z.touches + ' لمسات)';
     }).join('\n') || '- لا توجد مناطق واضحة';
     var setups = (a.setups || []).slice(-4).map(function (s) {
-      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' · وقف ' + f(s.stop) + ' · هدف ' + f(s.rr2) + 'R عند ' + f(s.tp2) + ' · الحالة ' + ({ win: 'رابحة', loss: 'خاسرة', open: 'مفتوحة', be: 'تعادل' }[s.status] || s.status);
+      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' · وقف ' + f(s.stop) + ' · هدف ' + f(s.rr2) + 'R عند ' + f(s.tp2) + ' · الحالة ' + ({ win: 'رابحة', loss: 'خاسرة', open: 'مفتوحة', be: 'تعادل', partial: 'ربح جزئي', expired: 'منتهية' }[s.status] || s.status);
     }).join('\n') || '- لا توجد إشارات';
     var st = a.stats || {};
     return [
@@ -432,21 +343,10 @@
     });
   }
 
-  function externalNarrative(setup, a, meta, cfg) {
-    return requestLLM(buildPrompt(setup, a, meta), cfg, 700);
-  }
-
-  function externalLiveNarrative(a, tick, meta, newsWarn, cfg) {
-    return requestLLM(buildLivePrompt(a, tick, meta, newsWarn), cfg, 600);
-  }
-
   global.ReversalAI = {
     chartSummary: chartSummary,
     localNarrative: localNarrative,
     liveNarrative: liveNarrative,
-    externalNarrative: externalNarrative,
-    externalLiveNarrative: externalLiveNarrative,
-    requestLLM: requestLLM,
     chat: chat
   };
 })(window);
