@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="انعكاسات الذهب">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="assets/css/style.css?v=12">
+  <link rel="stylesheet" href="assets/css/style.css?v=13">
 </head>
 <body>
 <div class="app">
@@ -188,6 +188,7 @@
       <h2 id="chartTitle">شارت الذهب والإشارات</h2>
       <div class="chart-actions">
         <span id="sourceBadge" class="badge">—</span>
+        <button id="btnChartReset" class="btn small ghost" type="button">↺ تتبع السعر</button>
         <button id="btnFullscreen" class="btn small ghost" type="button">⛶ ملء الشاشة</button>
       </div>
     </div>
@@ -208,6 +209,7 @@
     <div class="chart-wrap">
       <canvas id="chart" aria-label="رسم شموع الذهب وإشارات الانعكاس"></canvas>
     </div>
+    <div id="chartHint" class="chart-hint">اسحب الشارت للتنقل · عجلة الماوس أو إصبعين للتكبير · دبل كليك لإعادة الضبط</div>
     <div id="chartLegend" class="legend hidden">
       <span class="lg"><i class="dot ema20"></i>EMA 20</span>
       <span class="lg"><i class="dot ema50"></i>EMA 50</span>
@@ -381,8 +383,8 @@
 </div>
 
 <script src="assets/js/engine.js?v=6"></script>
-<script src="assets/js/chart.js?v=10"></script>
+  <script src="assets/js/chart.js?v=11"></script>
 <script src="assets/js/ai.js?v=13"></script>
-<script src="assets/js/app.js?v=24"></script>
+  <script src="assets/js/app.js?v=25"></script>
 </body>
 </html>

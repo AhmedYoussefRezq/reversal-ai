@@ -1901,6 +1901,9 @@
       }, 4000);
     });
 
+    if ($('btnChartReset')) $('btnChartReset').addEventListener('click', function () {
+      if (chart) chart.resetView();
+    });
     $('btnFullscreen').addEventListener('click', function () {
       setChartFullscreen(!isChartFullscreen());
     });
