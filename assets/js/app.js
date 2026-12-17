@@ -708,6 +708,7 @@
   function applyCandles(candles, meta, opts) {
     opts = opts || {};
     var a = E.analyze(candles, strategyOptions(meta));
+    try { console.log('DEBUG applyCandles', meta.source, meta.interval, 'candles', candles.length, 'last', new Date(candles[candles.length-1].time).toISOString(), 'setups', a.ok ? a.setups.length : a.error, 'open', a.ok ? a.setups.filter(function(s){return s.status==='open';}).length : 0); } catch(e){}
     if (!a.ok) {
       setStatus(a.error, true);
       return;
