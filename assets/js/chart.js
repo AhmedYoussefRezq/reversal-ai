@@ -54,6 +54,7 @@
     this.candles = null;
     this.analysis = null;
     this.focus = null;
+    this.live = null;
     this.raf = null;
     var self = this;
     if (typeof ResizeObserver !== 'undefined') {
@@ -70,10 +71,11 @@
     this.raf = requestAnimationFrame(function () { self.raf = null; self.draw(); });
   };
 
-  ReversalChart.prototype.setData = function (candles, analysis, focus) {
+  ReversalChart.prototype.setData = function (candles, analysis, focus, live) {
     this.candles = candles;
     this.analysis = analysis;
     this.focus = focus || null;
+    this.live = live || null;
     this.schedule();
   };
 
@@ -83,7 +85,8 @@
     ctx.clearRect(0, 0, w, h);
 
     var a = this.analysis;
-    if (!a || !a.ok || !a.candles || !a.candles.length) {
+    var candles = this.candles || (a && a.candles);
+    if (!a || !a.ok || !candles || !candles.length) {
       ctx.fillStyle = C.axis;
       ctx.font = '14px "Segoe UI", Tahoma, sans-serif';
       ctx.textAlign = 'center';
@@ -91,7 +94,6 @@
       return;
     }
 
-    var candles = a.candles;
     var n = candles.length;
     var focus = this.focus;
     var start, end;
@@ -115,6 +117,10 @@
       if (candles[i].low < pMin) pMin = candles[i].low;
       if (candles[i].high > pMax) pMax = candles[i].high;
       [a.ema20[i], a.ema50[i]].forEach(function (v) { if (v !== null && isFinite(v)) { if (v < pMin) pMin = v; if (v > pMax) pMax = v; } });
+    }
+    if (this.live && isFinite(this.live.price)) {
+      if (this.live.price < pMin) pMin = this.live.price;
+      if (this.live.price > pMax) pMax = this.live.price;
     }
     if (focus) {
       [focus.entry, focus.stop, focus.tp1, focus.tp2, focus.tp3].forEach(function (v) {
@@ -255,6 +261,45 @@
       });
     }
     ctx.restore();
+
+    // خط السعر المباشر + نقطة نابضة على آخر شمعة
+    if (this.live && isFinite(this.live.price)) {
+      var lp = this.live.price;
+      var lpy = y(lp);
+      if (lpy >= plotT - 2 && lpy <= plotT + plotH + 2) {
+        var lastC = candles[candles.length - 1];
+        var prevC = candles[Math.max(0, candles.length - 2)];
+        var lcol = lastC.close >= prevC.close ? '#22c55e' : '#ef4444';
+        ctx.strokeStyle = lcol;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(plotL, lpy);
+        ctx.lineTo(plotL + plotW, lpy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = lcol;
+        ctx.fillRect(plotL + plotW + 2, lpy - 8, padR - 4, 16);
+        ctx.fillStyle = '#06140c';
+        ctx.font = 'bold 10.5px "Segoe UI", Tahoma, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fmtPrice(lp), plotL + plotW + 7, lpy);
+        var lx = x(candles.length - 1);
+        var ly = y(lastC.close);
+        ctx.fillStyle = lcol;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = lcol;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 7.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
   };
 
   function tri(ctx, x, y, size, up, color) {

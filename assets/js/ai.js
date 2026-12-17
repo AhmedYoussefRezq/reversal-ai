@@ -1,4 +1,4 @@
-/* طبقة الذكاء الاصطناعي: شرح محلي فوري + تحليل خارجي اختياري بمفتاح المستخدم */
+/* طبقة الذكاء الاصطناعي: قراءة محلية فورية (للإشارة وللسوق المباشر) + تحليل خارجي اختياري بمفاتيح Gemini أو Groq */
 (function (global) {
   'use strict';
 
@@ -40,11 +40,61 @@
     return lines.join('\n');
   }
 
+  // قراءة مباشرة للسوق الحالي (بدون مفتاح) تتحدث مع كل تحديث للتحليل أو السعر
+  function liveNarrative(a, tick, meta, newsWarn) {
+    var lines = [];
+    var price = tick && isFinite(tick.bid) ? tick.bid : a.last.price;
+    lines.push('القراءة الآن: ' + (meta.symbol || 'XAUUSD') + ' عند ' + f(price) +
+      ' · الاتجاه العام ' + a.trend.label +
+      ' · RSI ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') +
+      ' · ATR ' + f(a.last.atr) + '.');
+
+    var sup = null, res = null;
+    (a.zones || []).forEach(function (z) {
+      if (z.price <= price && (!sup || z.price > sup.price)) sup = z;
+      if (z.price >= price && (!res || z.price < res.price)) res = z;
+    });
+    var zl = [];
+    if (sup) zl.push('أقرب دعم ' + f(sup.price) + ' (' + ((sup.price - price) / price * 100).toFixed(2) + '%)');
+    if (res) zl.push('أقرب مقاومة ' + f(res.price) + ' (' + ((res.price - price) / price * 100).toFixed(2) + '%)');
+    if (zl.length) lines.push('المناطق: ' + zl.join(' · ') + '.');
+
+    var last = a.setups.length ? a.setups[a.setups.length - 1] : null;
+    if (last) {
+      lines.push('آخر إشارة: ' + sideLabel(last.side) + ' بثقة ' + last.score + '/100 (' + last.grade + ') عند ' + f(last.entry) +
+        ' · وقف ' + f(last.stop) + ' · هدف 1 ' + f(last.tp1) + ' · هدف 2 ' + f(last.tp2) + '.');
+    } else {
+      lines.push('آخر إشارة: لا توجد إشارة انعكاس قوية على الشموع المقفولة.');
+    }
+
+    var rsi = a.last.rsi;
+    var read;
+    if (a.trend.dir === 'up') {
+      read = (rsi !== null && rsi >= 68)
+        ? 'الاتجاه صاعد لكن الزخم مرتفع — الأفضل انتظار ارتداد هابط قصير قبل التفكير في الشراء.'
+        : 'الاتجاه صاعد — الانعكاسات الشرائية من الدعوم أقوى، والبيع المضاد يحتاج حذراً.';
+    } else if (a.trend.dir === 'down') {
+      read = (rsi !== null && rsi <= 32)
+        ? 'الاتجاه هابط لكن الزخم منخفض — الأفضل انتظار ارتداد صاعد قصير قبل التفكير في البيع.'
+        : 'الاتجاه هابط — الانعكاسات البيعية من المقاومات أقوى، والشراء المضاد يحتاج حذراً.';
+    } else {
+      read = 'السوق عرضي — التداول من حدود النطاق (دعم للشراء / مقاومة للبيع) أفضل من ملاحقة السعر.';
+    }
+    lines.push('الخلاصة: ' + read);
+    var near = [];
+    if (sup && Math.abs(sup.price - price) / price * 100 <= 0.35) near.push('السعر قريب من الدعم ' + f(sup.price) + ' — راقب شمعة رفض أو اجتياح سيولة لإشارة شراء.');
+    if (res && Math.abs(res.price - price) / price * 100 <= 0.35) near.push('السعر قريب من المقاومة ' + f(res.price) + ' — راقب شمعة رفض أو اجتياح سيولة لإشارة بيع.');
+    if (near.length) lines.push('تنبيه لحظي: ' + near.join(' '));
+    if (newsWarn) lines.push(newsWarn);
+    lines.push('تنبيه: قراءة آلية تعليمية وليست نصيحة استثمارية.');
+    return lines.join('\n');
+  }
+
   function buildPrompt(setup, a, meta) {
     var factors = setup.factors.filter(function (x) { return x.hit; }).map(function (x) { return '- ' + x.detail; }).join('\n');
     var missed = setup.factors.filter(function (x) { return !x.hit; }).map(function (x) { return x.detail; }).join('؛ ');
     return [
-      'أنت محلل فني محترف. حلّل إشارة تداول مستخرجة من استراتيجية "انعكاسات" واكتب تقريراً مختصراً بالعربية الفصحى المبسطة.',
+      'أنت محلل فني محترف. حلّل إشارة تداول مستخرجة من استراتيجية "انعكاسات" على الذهب واكتب تقريراً مختصراً بالعربية الفصحى المبسطة.',
       'الرمز: ' + (meta.symbol || '-') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
       'الإشارة: ' + sideLabel(setup.side),
       'درجة الثقة الآلية: ' + setup.score + '/100 (' + setup.grade + ')',
@@ -58,8 +108,28 @@
     ].join('\n');
   }
 
-  function externalNarrative(setup, a, meta, cfg) {
-    var prompt = buildPrompt(setup, a, meta);
+  function buildLivePrompt(a, tick, meta, newsWarn) {
+    var price = tick && isFinite(tick.bid) ? tick.bid : a.last.price;
+    var zones = (a.zones || []).map(function (z) {
+      return '- ' + (z.kind === 'support' ? 'دعم' : (z.kind === 'resistance' ? 'مقاومة' : 'محايدة')) + ' عند ' + f(z.price) + ' (' + z.touches + ' لمسات)';
+    }).join('\n');
+    var recent = a.setups.slice(-3).map(function (s) {
+      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' (وقف ' + f(s.stop) + '، هدف1 ' + f(s.tp1) + ')';
+    }).join('\n');
+    return [
+      'أنت محلل فني محترف للذهب XAUUSD. اكتب "قراءة مباشرة" قصيرة للسوق الآن بالعربية الفصحى المبسطة.',
+      'الرمز: ' + (meta.symbol || 'XAUUSD') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
+      'السعر الحالي: ' + f(price) + ' | الاتجاه العام: ' + a.trend.label + ' | تغير آخر 24 شمعة: ' + a.trend.changePct.toFixed(2) + '%',
+      'RSI: ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') + ' | ATR: ' + f(a.last.atr),
+      'مناطق الدعم والمقاومة:\n' + (zones || '- لا توجد'),
+      'آخر إشارات الانعكاس المستخرجة:\n' + (recent || '- لا توجد'),
+      newsWarn ? 'تنبيه أخبار: ' + newsWarn : 'لا يوجد تنبيه أخبار قريب.',
+      '',
+      'اكتب 4 نقاط قصيرة فقط: 1) قراءة الاتجاه والزخم الآن 2) أقرب مستويين مهمين للسعر 3) سيناريو شراء مشروط بمستوى ووقف واضح 4) سيناريو بيع مشروط بمستوى ووقف واضح. أقل من 160 كلمة، واذكر الأرقام بالأرقام. لا تعطي وعوداً بالربح.'
+    ].join('\n');
+  }
+
+  function requestLLM(prompt, cfg, maxTokens) {
     var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
     var key = provider === 'groq' ? cfg.groqKey : cfg.geminiKey;
     var model = cfg.model || (provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash');
@@ -76,7 +146,7 @@
         body: JSON.stringify({
           model: model,
           temperature: 0.4,
-          max_tokens: 700,
+          max_tokens: maxTokens || 700,
           messages: [
             { role: 'system', content: 'أنت محلل فني عربي مختصر وواضح. لا تعطي وعوداً بالربح.' },
             { role: 'user', content: prompt }
@@ -90,7 +160,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: 900 }
+          generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens || 900 }
         })
       };
     }
@@ -116,8 +186,18 @@
     });
   }
 
+  function externalNarrative(setup, a, meta, cfg) {
+    return requestLLM(buildPrompt(setup, a, meta), cfg, 700);
+  }
+
+  function externalLiveNarrative(a, tick, meta, newsWarn, cfg) {
+    return requestLLM(buildLivePrompt(a, tick, meta, newsWarn), cfg, 600);
+  }
+
   global.ReversalAI = {
     localNarrative: localNarrative,
-    externalNarrative: externalNarrative
+    liveNarrative: liveNarrative,
+    externalNarrative: externalNarrative,
+    externalLiveNarrative: externalLiveNarrative
   };
 })(window);

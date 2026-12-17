@@ -7,7 +7,7 @@
   <meta name="description" content="موقع لتحليل الذهب XAUUSD من الموبايل أو الكمبيوتر بدون أي برامج: شارت وأسعار مباشرة وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
   <meta name="theme-color" content="#070b14">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1526'/%3E%3Cpath d='M46 22a16 16 0 1 0 2 18' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M46 14v10H36' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/css/style.css?v=3">
+  <link rel="stylesheet" href="assets/css/style.css?v=4">
 </head>
 <body>
 <div class="app">
@@ -161,6 +161,19 @@
         <h2 id="chartTitle">شارت الذهب والإشارات</h2>
         <span id="sourceBadge" class="badge">—</span>
       </div>
+      <div class="live-bar" id="liveBar">
+        <div class="live-quote">
+          <span class="live-label">السعر المباشر</span>
+          <span class="live-price" id="livePrice">—</span>
+          <span class="live-dir" id="liveDir"></span>
+        </div>
+        <div class="live-meta">
+          <span class="live-chip" id="liveCloseIn">إغلاق الشمعة: —</span>
+          <span class="live-chip" id="liveUpdated">آخر تحديث للتحليل: —</span>
+          <button id="btnAuto" class="chip active" type="button">تحديث تلقائي: يعمل</button>
+        </div>
+      </div>
+      <div id="liveAlert" class="live-alert hidden" role="alert"></div>
       <div class="chart-wrap">
         <canvas id="chart" aria-label="رسم شموع الذهب وإشارات الانعكاس"></canvas>
       </div>
@@ -173,6 +186,14 @@
         <span class="lg"><i class="tri selltri"></i>إشارة بيع</span>
         <span class="lg"><i class="zone-z sup"></i>منطقة دعم</span>
         <span class="lg"><i class="zone-z res"></i>منطقة مقاومة</span>
+      </div>
+      <div class="live-read">
+        <div class="live-read-head">
+          <h3>القراءة الذكية المباشرة</h3>
+          <button id="btnLiveAi" class="btn small" type="button">اسأل الذكاء الاصطناعي</button>
+        </div>
+        <pre id="liveReadText" class="narrative live-read-text">—</pre>
+        <pre id="liveAiOut" class="narrative ext hidden"></pre>
       </div>
     </div>
 
@@ -278,8 +299,8 @@
 </div>
 
 <script src="assets/js/engine.js?v=3"></script>
-<script src="assets/js/chart.js?v=3"></script>
-<script src="assets/js/ai.js?v=4"></script>
-<script src="assets/js/app.js?v=5"></script>
+<script src="assets/js/chart.js?v=4"></script>
+<script src="assets/js/ai.js?v=5"></script>
+<script src="assets/js/app.js?v=6"></script>
 </body>
 </html>

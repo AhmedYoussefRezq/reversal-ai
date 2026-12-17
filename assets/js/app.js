@@ -11,6 +11,7 @@
   var CLOUD_BASE = 'https://biquote.io';
   var CLOUD_SYMBOL = 'XAUUSD';
   var TF_LABEL = { '5m': '5 دقائق', '15m': '15 دقيقة', '30m': '30 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '1d': 'يومي' };
+  var TF_MS = { '5m': 300000, '15m': 900000, '30m': 1800000, '1h': 3600000, '4h': 14400000, '1d': 86400000 };
 
   var state = {
     candles: [],
@@ -25,13 +26,19 @@
     tick: null,
     prevBid: null,
     tickFailures: 0,
+    liveCandle: null,
+    liveUpdated: 0,
+    auto: true,
+    refreshing: false,
+    lastSeenSetupTime: 0,
+    alertTimer: null,
     news: [],
     headlines: [],
     newsWarn: '',
     newsUpdated: 0
   };
 
-  var timers = { tick: null, news: null, status: null };
+  var timers = { tick: null, auto: null, clock: null, status: null };
   var chart = null;
   var $ = function (id) { return document.getElementById(id); };
 
@@ -207,9 +214,10 @@
         source: 'cloud',
         label: CLOUD_SYMBOL + ' · ' + (TF_LABEL[tf] || tf) + ' · بيانات سحابية'
       });
+      $('liveAiOut').classList.add('hidden');
       startTicker();
       loadNews();
-      setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز.');
+      setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز. التحليل يتحدث تلقائياً.');
     }).catch(function (err) {
       stopTicker();
       state.live = false;
@@ -285,10 +293,11 @@
         source: 'exness',
         label: data.symbol + ' · ' + (TF_LABEL[data.timeframe] || data.timeframe) + ' · Exness'
       });
+      $('liveAiOut').classList.add('hidden');
       startTicker();
       loadNews();
       loadStatus();
-      setStatus('متصل بمنصة Exness: تم تحليل ' + data.symbol + ' على فريم ' + (TF_LABEL[tf] || tf) + ' (' + data.candles.length + ' شمعة مقفولة).');
+      setStatus('متصل بمنصة Exness: تم تحليل ' + data.symbol + ' على فريم ' + (TF_LABEL[tf] || tf) + ' (' + data.candles.length + ' شمعة مقفولة). الشارت حي والتحليل يتحدث تلقائياً.');
     }).catch(function (err) {
       stopTicker();
       state.live = false;
@@ -311,10 +320,12 @@
     stopTicker();
     refreshTick();
     timers.tick = setInterval(refreshTick, state.source === 'local' ? 2000 : 3000);
+    timers.auto = setInterval(refreshAnalysisNow, 20000);
   }
 
   function stopTicker() {
     if (timers.tick) { clearInterval(timers.tick); timers.tick = null; }
+    if (timers.auto) { clearInterval(timers.auto); timers.auto = null; }
   }
 
   function refreshTick() {
@@ -331,6 +342,7 @@
       state.tick = d;
       setLiveDot(true);
       updateQuote();
+      updateLiveCandle(d);
     }).catch(function () {
       state.tickFailures++;
       if (state.tickFailures >= 3) {
@@ -369,6 +381,133 @@
       $('sumSpread').textContent = state.source === 'local' ? 'غير متصل بجسر Exness' : 'غير متصل بمصدر البيانات';
       if (state.analysis && state.analysis.ok) $('sumPrice').textContent = fmt(state.analysis.last.price);
     }
+  }
+
+  // ===================== الشارت الحي والتحليل المباشر =====================
+  function updateLiveCandle(tick) {
+    if (!state.analysis || !state.analysis.ok) return;
+    if (state.meta.source !== 'cloud' && state.meta.source !== 'exness') return;
+    var ms = TF_MS[state.meta.interval];
+    if (!ms || !tick || !isFinite(tick.bid) || !isFinite(tick.time)) { renderLiveRead(); return; }
+    var closedCandles = state.analysis.candles;
+    var last = closedCandles[closedCandles.length - 1];
+    var bucket = Math.floor(tick.time / ms) * ms;
+    var price = tick.bid;
+    if (bucket > last.time && bucket - last.time <= 2 * ms) {
+      if (!state.liveCandle || state.liveCandle.time !== bucket) {
+        state.liveCandle = { time: bucket, open: price, high: price, low: price, close: price, volume: 0 };
+      } else {
+        var c = state.liveCandle;
+        c.close = price;
+        if (price > c.high) c.high = price;
+        if (price < c.low) c.low = price;
+      }
+    } else if (!state.liveCandle || state.liveCandle.time !== bucket) {
+      state.liveCandle = null;
+    }
+    renderChart();
+    renderLiveRead();
+    updateLiveBar();
+    updateCountdown();
+  }
+
+  function renderLiveRead() {
+    var a = state.analysis;
+    var el = $('liveReadText');
+    if (!a || !a.ok || !el) return;
+    el.textContent = AI.liveNarrative(a, state.tick, state.meta, state.newsWarn);
+  }
+
+  function refreshAnalysisNow() {
+    if (!state.auto || state.refreshing || !state.live) return;
+    if (state.meta.source !== 'cloud' && state.meta.source !== 'exness') return;
+    state.refreshing = true;
+    var src = state.meta.source;
+    var tf = state.meta.interval;
+    var count = +$('limit').value || 500;
+    var req;
+    if (src === 'cloud') {
+      req = fetchCloudRates(tf, count);
+    } else {
+      req = bridgeGet('/api/rates?symbol=' + encodeURIComponent(state.meta.symbol) + '&timeframe=' + encodeURIComponent(tf) + '&count=' + count, 20000).then(function (data) {
+        if (!Array.isArray(data.candles) || data.candles.length < 80) throw new Error('بيانات قليلة');
+        return data.candles;
+      });
+    }
+    req.then(function (candles) {
+      if (state.meta.source !== src) return;
+      applyCandles(candles, state.meta, { keepSelection: true });
+      var a = state.analysis;
+      if (!a || !a.ok) return;
+      var latest = a.setups.length ? a.setups[a.setups.length - 1] : null;
+      if (latest && latest.time > state.lastSeenSetupTime) {
+        state.lastSeenSetupTime = latest.time;
+        showLiveAlert(latest);
+      }
+    }).catch(function () { /* تجاهل فشل التحديث المؤقت */ }).then(function () {
+      state.refreshing = false;
+    });
+  }
+
+  function showLiveAlert(s) {
+    state.selectedId = s.id;
+    renderTable();
+    renderChart();
+    renderDetail();
+    var el = $('liveAlert');
+    var dir = s.side === 'buy' ? 'شراء' : 'بيع';
+    el.className = 'live-alert ' + s.side;
+    el.innerHTML = '<div class="live-alert-main"><strong>🔔 إشارة جديدة: ' + dir + ' ' + esc(state.meta.symbol) + ' على فريم ' + esc(TF_LABEL[state.meta.interval] || state.meta.interval) + '</strong>' +
+      '<span>الثقة ' + s.score + '/100 (' + esc(s.grade) + ') · دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · هدف 1 ' + fmt(s.tp1) + ' · هدف 2 ' + fmt(s.tp2) + '</span></div>' +
+      '<div class="live-alert-actions"><button type="button" class="btn small" data-show-setup="' + s.id + '">اعرض على الشارت</button>' +
+      '<button type="button" class="btn ghost small" data-close-alert="1">إغلاق</button></div>';
+    el.classList.remove('hidden');
+    if (state.alertTimer) clearTimeout(state.alertTimer);
+    state.alertTimer = setTimeout(function () { el.classList.add('hidden'); }, 120000);
+  }
+
+  function updateLiveBar() {
+    var t = state.tick;
+    var priceEl = $('livePrice');
+    var dirEl = $('liveDir');
+    if (!priceEl || !dirEl) return;
+    if (t && isFinite(t.bid) && (state.meta.source === 'cloud' || state.meta.source === 'exness')) {
+      var digits = isFinite(t.digits) ? t.digits : 2;
+      priceEl.textContent = t.bid.toFixed(digits);
+      if (state.liveCandle) {
+        var up = state.liveCandle.close >= state.liveCandle.open;
+        dirEl.textContent = up ? '▲ الشمعة الحالية صاعدة' : '▼ الشمعة الحالية هابطة';
+        dirEl.className = 'live-dir ' + (up ? 'up' : 'down');
+      } else {
+        dirEl.textContent = t.marketState === 'closed' ? 'السوق مغلق' : 'بانتظار بداية شمعة جديدة';
+        dirEl.className = 'live-dir muted';
+      }
+    } else {
+      priceEl.textContent = '—';
+      dirEl.textContent = 'غير متصل';
+      dirEl.className = 'live-dir muted';
+    }
+    $('liveUpdated').textContent = 'آخر تحديث للتحليل: ' + (state.liveUpdated ? fmtClock(state.liveUpdated) : '—');
+    var btn = $('btnAuto');
+    if (btn) {
+      btn.textContent = state.auto ? 'تحديث تلقائي: يعمل' : 'تحديث تلقائي: موقوف';
+      btn.classList.toggle('active', !!state.auto);
+    }
+  }
+
+  function updateCountdown() {
+    var el = $('liveCloseIn');
+    if (!el) return;
+    var ms = TF_MS[state.meta.interval];
+    if (!state.liveCandle || !ms) {
+      el.textContent = 'إغلاق الشمعة: —';
+      return;
+    }
+    var remain = state.liveCandle.time + ms - Date.now();
+    if (remain < 0) remain = 0;
+    var sec = Math.round(remain / 1000);
+    var mm = Math.floor(sec / 60), ss = sec % 60;
+    el.textContent = 'إغلاق الشمعة بعد ' + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
   }
 
   // ===================== الأخبار والتقويم =====================
@@ -480,21 +619,37 @@
     applyCandles(candles, { symbol: 'XAUUSD تجريبي', interval: '15m', source: 'demo', label: 'ذهب تجريبي · محاكاة' });
   }
 
-  function applyCandles(candles, meta) {
+  function applyCandles(candles, meta, opts) {
+    opts = opts || {};
     var a = E.analyze(candles);
     if (!a.ok) {
       setStatus(a.error, true);
       return;
     }
+    var prevSelected = state.selectedId;
     state.candles = candles;
     state.analysis = a;
     state.meta = meta;
+    state.liveUpdated = Date.now();
     state.selectedId = null;
     var best = null;
     a.setups.forEach(function (s) {
       if (!best || s.score > best.score || (s.score === best.score && s.index > best.index)) best = s;
     });
     if (best) state.selectedId = best.id;
+    if (opts.keepSelection && prevSelected !== null) {
+      for (var i = 0; i < a.setups.length; i++) {
+        if (a.setups[i].id === prevSelected) { state.selectedId = prevSelected; break; }
+      }
+    }
+    if (!opts.keepSelection) {
+      state.liveCandle = null;
+      state.lastSeenSetupTime = a.setups.length ? a.setups[a.setups.length - 1].time : 0;
+      var al = $('liveAlert');
+      if (al) al.classList.add('hidden');
+    } else if (state.liveCandle && a.candles.length && state.liveCandle.time <= a.candles[a.candles.length - 1].time) {
+      state.liveCandle = null;
+    }
     renderAll();
   }
 
@@ -512,7 +667,10 @@
     renderDetail();
     renderStats();
     renderZones();
+    renderLiveRead();
     updateQuote();
+    updateLiveBar();
+    updateCountdown();
   }
 
   // ===================== الملخص =====================
@@ -551,7 +709,13 @@
     if (!a || !a.ok) return;
     var focus = getSelected();
     if (!chart) chart = new window.ReversalChart($('chart'));
-    chart.setData(a.candles, a, focus);
+    var data = a.candles;
+    if (state.liveCandle) data = data.concat([state.liveCandle]);
+    var live = null;
+    if (state.tick && isFinite(state.tick.bid) && (state.meta.source === 'cloud' || state.meta.source === 'exness')) {
+      live = { price: state.tick.bid, digits: state.tick.digits || 2 };
+    }
+    chart.setData(data, a, focus, live);
     $('chartLegend').classList.remove('hidden');
   }
 
@@ -969,6 +1133,44 @@
       e.target.value = '';
     });
 
+    $('btnAuto').addEventListener('click', function () {
+      state.auto = !state.auto;
+      updateLiveBar();
+      if (state.auto) refreshAnalysisNow();
+    });
+
+    $('liveAlert').addEventListener('click', function (e) {
+      var show = e.target.closest('[data-show-setup]');
+      if (show) {
+        var id = +show.getAttribute('data-show-setup');
+        this.classList.add('hidden');
+        selectSetup(id);
+        return;
+      }
+      if (e.target.closest('[data-close-alert]')) this.classList.add('hidden');
+    });
+
+    $('btnLiveAi').addEventListener('click', function () {
+      if (!state.analysis || !state.analysis.ok) return;
+      if (!activeKey()) {
+        openSettings();
+        setStatus('أضف مفتاح Gemini أو Groq من الإعدادات أولاً لاستخدام القراءة الخارجية. القراءة المحلية تعمل بدون مفتاح.', true);
+        return;
+      }
+      var out = $('liveAiOut');
+      var self = this;
+      out.classList.remove('hidden');
+      out.textContent = 'جارٍ الاتصال بالذكاء الاصطناعي...';
+      self.disabled = true;
+      AI.externalLiveNarrative(state.analysis, state.tick, state.meta, state.newsWarn, state.aiCfg).then(function (text) {
+        out.textContent = text;
+      }).catch(function (err) {
+        out.textContent = 'فشل الاتصال: ' + err.message + '\nتأكد من المفتاح والموديل واتصالك بالإنترنت.';
+      }).then(function () {
+        self.disabled = false;
+      });
+    });
+
     $('btnSettings').addEventListener('click', function () {
       $('aiPanel').classList.toggle('hidden');
     });
@@ -1019,6 +1221,7 @@
     loadAiCfg();
     loadSourceCfg();
     bind();
+    timers.clock = setInterval(updateCountdown, 1000);
     runDemo();
     if (state.source === 'cloud') {
       runLive();
