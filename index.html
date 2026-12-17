@@ -7,7 +7,7 @@
   <meta name="description" content="موقع لتحليل الذهب XAUUSD من الموبايل أو الكمبيوتر بدون أي برامج: شارت وأسعار مباشرة وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
   <meta name="theme-color" content="#070b14">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1526'/%3E%3Cpath d='M46 22a16 16 0 1 0 2 18' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M46 14v10H36' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/css/style.css?v=7">
+  <link rel="stylesheet" href="assets/css/style.css?v=8">
 </head>
 <body>
 <div class="app">
@@ -17,13 +17,13 @@
       <span class="logo" aria-hidden="true">↺</span>
       <div>
         <h1>محلل انعكاسات الذهب</h1>
-        <p>شارت وأسعار وأخبار الذهب XAUUSD · يعمل من الموبايل والكمبيوتر بدون أي برامج · استخراج صفقات انعكاس + ذكاء اصطناعي</p>
+        <p>تحليل XAUUSD · شارت حي · صفقات انعكاس · مساعد ذكي</p>
       </div>
     </div>
     <div class="top-actions">
       <span id="accountBadge" class="badge hidden">—</span>
-      <span id="aiBadge" class="badge">محرك ذكي محلي</span>
-      <button id="btnSettings" class="btn ghost" type="button">الإعدادات</button>
+      <span id="aiBadge" class="badge">محرك محلي</span>
+      <button id="btnSettings" class="btn ghost small" type="button">⚙ الإعدادات</button>
     </div>
   </header>
 
@@ -33,8 +33,7 @@
       <button class="btn ghost small" id="btnCloseAi" type="button">إغلاق</button>
     </div>
     <p class="muted small-text">
-      الذكاء الاصطناعي الخارجي اختياري: الشرح المحلي يعمل دائماً وبدون إنترنت. لو عايز تحليلاً أعمق بلغة حرة، أضف مفتاح API خاص بك.
-      المفاتيح تُحفظ في متصفحك فقط (localStorage).
+      الإعدادات بتتحفظ في متصفحك فقط. الذكاء الاصطناعي الخارجي اختياري — الشرح المحلي شغال دائماً وبدون إنترنت.
     </p>
     <div class="settings-grid">
       <label class="field">
@@ -68,14 +67,44 @@
         <input id="aiModel" type="text" placeholder="تلقائي — يختار أفضل موديل متاح" autocomplete="off" spellcheck="false" dir="ltr">
       </label>
       <div class="field field-btn">
-        <button id="btnSaveAi" class="btn" type="button">حفظ الإعدادات</button>
+        <button id="btnSaveAi" class="btn primary" type="button">حفظ الإعدادات</button>
       </div>
     </div>
   </section>
 
-  <section class="panel controls" aria-label="بيانات الذهب">
+  <section aria-label="ملخص الذهب">
+    <div class="summary-grid">
+      <div class="card sum">
+        <span class="slabel">السعر المباشر <i id="liveDot" class="live-dot" title="حالة الاتصال بمصدر البيانات"></i></span>
+        <span class="val" id="sumPrice">—</span>
+        <span class="sub" id="sumChange">—</span>
+      </div>
+      <div class="card sum">
+        <span class="slabel">البيع / الشراء (Bid / Ask)</span>
+        <span class="val" id="sumBidAsk">—</span>
+        <span class="sub" id="sumSpread">غير متصل بمصدر البيانات</span>
+      </div>
+      <div class="card sum">
+        <span class="slabel">الاتجاه العام</span>
+        <span class="val" id="sumTrend">—</span>
+        <span class="sub">حسب متوسطات 20 / 50 / 200</span>
+      </div>
+      <div class="card sum">
+        <span class="slabel">صفقات مستخرجة</span>
+        <span class="val" id="sumSetups">—</span>
+        <span class="sub" id="sumSetupsSub">—</span>
+      </div>
+      <div class="card sum wide">
+        <span class="slabel">نتائج الاختبار التاريخي</span>
+        <span class="val" id="sumTotalR">—</span>
+        <span class="sub"><span id="sumTotalRSub">—</span> · نسبة النجاح <b id="sumWinRate">—</b> <span id="sumWinRateSub" class="muted"></span></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel toolbar" aria-label="بيانات الذهب">
     <form id="formControls" class="controls-form">
-      <label class="field">
+      <label class="field" id="symbolField" style="display:none">
         <span>رمز الذهب</span>
         <select id="symbol" data-sig="cloud" disabled>
           <option value="XAUUSD">XAUUSD — ذهب / دولار</option>
@@ -92,19 +121,8 @@
           <option value="1d">يومي</option>
         </select>
       </label>
-      <label class="field">
-        <span>عدد الشموع</span>
-        <select id="limit">
-          <option value="300">300</option>
-          <option value="500" selected>500</option>
-          <option value="1000">1000</option>
-        </select>
-      </label>
       <div class="field field-btn">
         <button id="btnAnalyze" class="btn primary" type="submit">تحليل الذهب الآن</button>
-      </div>
-      <div class="field field-btn">
-        <button id="btnRefreshNews" class="btn ghost" type="button">تحديث الأخبار</button>
       </div>
       <div class="field field-btn">
         <button id="btnPickCsv" class="btn ghost" type="button">رفع CSV</button>
@@ -113,114 +131,78 @@
       <div class="field field-btn">
         <button id="btnDemo" class="btn ghost" type="button">بيانات تجريبية</button>
       </div>
+      <div class="field field-btn">
+        <button id="btnRefreshNews" class="btn ghost" type="button">تحديث الأخبار</button>
+      </div>
     </form>
     <p id="statusMsg" class="status hidden" role="status"></p>
-    <p class="muted small-text">
-      <strong>يعمل من أي جهاز:</strong> افتح الموقع من الموبايل أو الكمبيوتر مباشرة — مفيش أي برنامج تحتاج تشغّله.
-      بيانات الذهب XAUUSD (شموع مقفولة، سعر مباشر، تقويم اقتصادي) بتيجي من مزود سحابي مجاني (Biquote).
-      لو عايز بيانات حسابك على Exness، اختار «جسر Exness المحلي» من الإعدادات.
-    </p>
   </section>
 
-  <section class="summary-grid" aria-label="ملخص الذهب">
-    <div class="card sum">
-      <span class="slabel">السعر المباشر <i id="liveDot" class="live-dot" title="حالة الاتصال بمصدر البيانات"></i></span>
-      <span class="val" id="sumPrice">—</span>
-      <span class="sub" id="sumChange">—</span>
+  <section class="panel chart-card" id="chartCard" aria-label="الشارت الحي">
+    <div class="card-head wrap-head">
+      <h2 id="chartTitle">شارت الذهب والإشارات</h2>
+      <div class="chart-actions">
+        <span id="sourceBadge" class="badge">—</span>
+        <button id="btnFullscreen" class="btn small ghost" type="button">⛶ ملء الشاشة</button>
+      </div>
     </div>
-    <div class="card sum">
-      <span class="slabel">البيع / الشراء (Bid / Ask)</span>
-      <span class="val" id="sumBidAsk">—</span>
-      <span class="sub" id="sumSpread">غير متصل بمصدر البيانات</span>
+    <div class="live-bar" id="liveBar">
+      <div class="live-quote">
+        <span class="live-label">السعر المباشر</span>
+        <span class="live-price" id="livePrice">—</span>
+        <span class="live-dir" id="liveDir"></span>
+      </div>
+      <div class="live-meta">
+        <span class="live-chip" id="liveCloseIn">إغلاق الشمعة: —</span>
+        <span class="live-chip" id="liveUpdated">آخر تحديث للتحليل: —</span>
+        <button id="btnAuto" class="chip active" type="button">تحديث تلقائي: يعمل</button>
+      </div>
     </div>
-    <div class="card sum">
-      <span class="slabel">الاتجاه العام</span>
-      <span class="val" id="sumTrend">—</span>
-      <span class="sub">حسب متوسطات 20 / 50 / 200</span>
+    <div id="liveAlert" class="live-alert hidden" role="alert"></div>
+    <div class="chart-wrap">
+      <canvas id="chart" aria-label="رسم شموع الذهب وإشارات الانعكاس"></canvas>
     </div>
-    <div class="card sum">
-      <span class="slabel">صفقات مستخرجة</span>
-      <span class="val" id="sumSetups">—</span>
-      <span class="sub" id="sumSetupsSub">—</span>
-    </div>
-    <div class="card sum">
-      <span class="slabel">نسبة النجاح التاريخية</span>
-      <span class="val" id="sumWinRate">—</span>
-      <span class="sub" id="sumWinRateSub">—</span>
-    </div>
-    <div class="card sum">
-      <span class="slabel">إجمالي النتائج</span>
-      <span class="val" id="sumTotalR">—</span>
-      <span class="sub" id="sumTotalRSub">—</span>
+    <div id="chartLegend" class="legend hidden">
+      <span class="lg"><i class="dot ema20"></i>EMA 20</span>
+      <span class="lg"><i class="dot ema50"></i>EMA 50</span>
+      <span class="lg"><i class="sw up"></i>شمعة صاعدة</span>
+      <span class="lg"><i class="sw down"></i>شمعة هابطة</span>
+      <span class="lg"><i class="tri buytri"></i>إشارة شراء</span>
+      <span class="lg"><i class="tri selltri"></i>إشارة بيع</span>
+      <span class="lg"><i class="zone-z sup"></i>دعم</span>
+      <span class="lg"><i class="zone-z res"></i>مقاومة</span>
     </div>
   </section>
 
-  <section class="main-grid">
-    <div class="panel chart-card" id="chartCard">
+  <section class="two-col">
+    <div class="panel chat-card" id="chatCard" aria-label="مساعد الذكاء الاصطناعي">
       <div class="card-head">
-        <h2 id="chartTitle">شارت الذهب والإشارات</h2>
-        <div class="chart-actions">
-          <span id="sourceBadge" class="badge">—</span>
-          <button id="btnFullscreen" class="btn small ghost" type="button">⛶ ملء الشاشة</button>
-        </div>
+        <h2>مساعد الذكاء الاصطناعي</h2>
+        <span id="chatModeBadge" class="badge">محلي</span>
       </div>
-      <div class="live-bar" id="liveBar">
-        <div class="live-quote">
-          <span class="live-label">السعر المباشر</span>
-          <span class="live-price" id="livePrice">—</span>
-          <span class="live-dir" id="liveDir"></span>
-        </div>
-        <div class="live-meta">
-          <span class="live-chip" id="liveCloseIn">إغلاق الشمعة: —</span>
-          <span class="live-chip" id="liveUpdated">آخر تحديث للتحليل: —</span>
-          <button id="btnAuto" class="chip active" type="button">تحديث تلقائي: يعمل</button>
-        </div>
+      <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+      <div class="chat-chips" id="chatChips">
+        <button type="button" class="chip" data-q="اقرأ السوق الآن">قراءة السوق الآن</button>
+        <button type="button" class="chip" data-q="حلل آخر إشارة">حلل آخر إشارة</button>
+        <button type="button" class="chip" data-q="أقرب دعم ومقاومة">أقرب دعم ومقاومة</button>
+        <button type="button" class="chip" data-q="خطة دخول ووقف">خطة دخول ووقف</button>
       </div>
-      <div id="liveAlert" class="live-alert hidden" role="alert"></div>
-      <div class="chart-wrap">
-        <canvas id="chart" aria-label="رسم شموع الذهب وإشارات الانعكاس"></canvas>
-      </div>
-      <div id="chartLegend" class="legend hidden">
-        <span class="lg"><i class="dot ema20"></i>EMA 20</span>
-        <span class="lg"><i class="dot ema50"></i>EMA 50</span>
-        <span class="lg"><i class="sw up"></i>شمعة صاعدة</span>
-        <span class="lg"><i class="sw down"></i>شمعة هابطة</span>
-        <span class="lg"><i class="tri buytri"></i>إشارة شراء</span>
-        <span class="lg"><i class="tri selltri"></i>إشارة بيع</span>
-        <span class="lg"><i class="zone-z sup"></i>منطقة دعم</span>
-        <span class="lg"><i class="zone-z res"></i>منطقة مقاومة</span>
-      </div>
-      <div class="live-read">
-        <div class="live-read-head">
-          <h3>القراءة الذكية المباشرة</h3>
-          <button id="btnLiveAi" class="btn small" type="button">اسأل الذكاء الاصطناعي</button>
-        </div>
-        <pre id="liveReadText" class="narrative live-read-text">—</pre>
-        <pre id="liveAiOut" class="narrative ext hidden"></pre>
-      </div>
+      <form class="chat-form" id="chatForm">
+        <input id="chatInput" type="text" placeholder="اسأل عن الذهب أو عن الصفقة..." autocomplete="off">
+        <button class="btn primary" id="btnChatSend" type="submit">إرسال</button>
+      </form>
+      <p class="muted small-text" id="chatHint">الشرح المحلي شغال بدون مفتاح. أضف مفتاح Gemini أو Groq من الإعدادات للأسئلة الحرة.</p>
     </div>
 
     <aside class="panel detail-card" id="detailCard" aria-label="تفاصيل الصفقة">
-      <div class="card-head"><h2>تفاصيل الصفقة والشرح الذكي</h2></div>
+      <div class="card-head">
+        <h2>تفاصيل الصفقة</h2>
+        <button id="askSelectedBtn" class="btn small ghost" type="button">اسأل المساعد</button>
+      </div>
       <div id="detailBody">
-        <p class="muted">اضغط على أي صفقة من الجدول لعرض تفاصيلها وخطة الدخول والشرح.</p>
+        <p class="muted">اضغط على أي صفقة من الجدول أو من الشارت لعرض تفاصيلها.</p>
       </div>
     </aside>
-  </section>
-
-  <section class="panel news-card" id="newsCard" aria-label="أخبار الذهب">
-    <div class="card-head wrap-head">
-      <h2>أخبار وتقويم الذهب (USD) <span id="newsSource" class="badge">—</span></h2>
-      <span class="muted small-text" id="newsUpdated"></span>
-    </div>
-    <p id="newsWarn" class="news-warn hidden" role="alert"></p>
-    <div id="newsList" class="news-list">
-      <p class="empty">جارٍ تحميل الأخبار والتقويم الاقتصادي المؤثر على الذهب...</p>
-    </div>
-    <div id="headlinesWrap" class="headlines hidden">
-      <h3>عناوين أخبار السوق</h3>
-      <div id="headlinesList" class="headline-list"></div>
-    </div>
   </section>
 
   <section class="panel table-card" aria-label="الصفقات المستخرجة">
@@ -254,9 +236,9 @@
       </table>
       <p id="setupsEmpty" class="empty hidden">لا توجد صفقات مطابقة للفلتر الحالي.</p>
     </div>
-    <p class="muted small-text">
-      «النتيجة» نتيجة اختبار تاريخي آلي على الشموع المحمّلة: يُعتبر الهدف الثاني (2R) ربحاً إذا تحقق قبل وقف الخسارة، والوقف خسارة -1R.
-      الإشارات المعاكسة للاتجاه العام مستبعدة. الصفقات المفتوحة هي التي لم تصل لنتيجة خلال آخر 60 شمعة.
+    <p class="muted small-text table-note">
+      «النتيجة» اختبار تاريخي آلي: الهدف الثاني (2R) ربح إذا تحقق قبل الوقف، والوقف خسارة -1R.
+      الإشارات المعاكسة للاتجاه العام مستبعدة. المفتوحة لم تصل لنتيجة خلال آخر 60 شمعة.
     </p>
   </section>
 
@@ -267,44 +249,62 @@
       <div class="equity-wrap">
         <canvas id="equityCanvas" aria-label="منحنى الأرباح والخسائر التراكمي"></canvas>
       </div>
-      <p class="muted small-text">النتائج بوحدة R: كل 1R = المخاطرة بين الدخول ووقف الخسارة. النتائج التاريخية لا تضمن الأداء المستقبلي.</p>
+      <p class="muted small-text">النتائج بوحدة R: كل 1R = المخاطرة بين الدخول والوقف. النتائج التاريخية لا تضمن المستقبل.</p>
     </div>
 
     <div class="panel strategy-card">
-      <div class="card-head"><h2>استراتيجية الدخول من الانعكاسات</h2></div>
-      <ol class="rules">
-        <li><strong>اجتياح سيولة (25 نقطة):</strong> السعر يكسر قاعاً أو قمة سابقة بذيل ثم يغلق عائداً داخل النطاق.</li>
-        <li><strong>شمعة رفض (15 نقطة):</strong> ذيل طويل يرفض مستوى السعر الحالي، والجسم يغلق عكس الذيل.</li>
-        <li><strong>ابتلاع أو اندفاع (12 نقطة):</strong> شمعة عكسية قوية تبتلع الشمعة السابقة أو تغلق خارج مداها.</li>
-        <li><strong>RSI (20 نقطة):</strong> تشبع بيعي/شرائي مع بداية ارتداد، أو ديفرجنس سعري مع الزخم.</li>
-        <li><strong>ابتعد عن النطاق (12 نقطة):</strong> السعر يلمس حدود بولينجر أو يبتعد عن المتوسط ثم يرتد.</li>
-        <li><strong>فلتر الاتجاه (12 نقطة):</strong> نقاط إضافية عندما تكون الإشارة مع الاتجاه العام، ونصف النقاط في السوق العرضي. الإشارة عكس الاتجاه العام تُستبعد نهائياً.</li>
-        <li><strong>تأكيد الحجم (6 نقاط):</strong> حجم تيكات أعلى من المتوسط في شمعة الانعكاس.</li>
-      </ol>
-      <div class="strategy-notes">
-        <p><strong>الدخول:</strong> عند إغلاق شمعة الانعكاس، بشرط إغلاق قوي في اتجاه الانعكاس (الشمعة تقفل داخل أفضل 60% من مداها). <strong>الوقف:</strong> خلف ذيل الاجتياح + 0.6 من ATR.</p>
-        <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>التقاط الصفقات:</strong> كل إشارة درجتها 62 فأكثر، ولا تتكرر إشارة جديدة خلال 6 شموع.</p>
-        <p><strong>فلتر الجلسة:</strong> على الفريمات القصيرة (5 دقائق حتى ساعة) الإشارات تُلتقط فقط في جلسة نيويورك 12:00–20:00 UTC (حوالي 2:00–10:00 مساءً بتوقيت القاهرة). الفريمات 4 ساعات ويومي بدون فلتر جلسة.</p>
-        <p><strong>تصنيف القوة:</strong> 80+ قوية جداً · 68+ قوية · 62–67 متوسطة.</p>
-        <p><strong>ملاحظة:</strong> التحليل يستخدم الشموع المقفولة فقط، فلا تتغير الإشارة مع حركة الشمعة الحالية.</p>
-      </div>
-      <h3 class="zones-title">مناطق الدعم والمقاومة الحالية</h3>
+      <div class="card-head"><h2>مناطق الدعم والمقاومة</h2></div>
       <div id="zonesList" class="zones-list"></div>
+      <details class="rules-details">
+        <summary>قواعد الاستراتيجية وطريقة الاختبار</summary>
+        <ol class="rules">
+          <li><strong>اجتياح سيولة (25):</strong> السعر يكسر قاعاً أو قمة سابقة بذيل ثم يغلق داخل النطاق.</li>
+          <li><strong>شمعة رفض (15):</strong> ذيل طويل يرفض المستوى والجسم يغلق عكسه.</li>
+          <li><strong>ابتلاع أو اندفاع (12):</strong> شمعة عكسية قوية تبتلع السابقة أو تغلق خارج مداها.</li>
+          <li><strong>RSI (20):</strong> تشبع مع ارتداد، أو ديفرجنس.</li>
+          <li><strong>ابتعد عن النطاق (12):</strong> لمس بولينجر أو ابتعاد عن المتوسط ثم ارتداد.</li>
+          <li><strong>فلتر الاتجاه (12):</strong> نقاط إضافية مع الاتجاه، ونصفها في السوق العرضي. الإشارة عكس الاتجاه تُستبعد.</li>
+          <li><strong>تأكيد الحجم (6):</strong> حجم أعلى من المتوسط في شمعة الانعكاس.</li>
+        </ol>
+        <div class="strategy-notes">
+          <p><strong>الدخول:</strong> إغلاق شمعة الانعكاس بإغلاق قوي (داخل أفضل 60% من مداها). <strong>الوقف:</strong> خلف ذيل الاجتياح + 0.6 ATR.</p>
+          <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>الشروط:</strong> الدرجة 62 فأكثر، وإشارة واحدة كل 6 شموع.</p>
+          <p><strong>فلتر الجلسة:</strong> على الفريمات القصيرة (5 دقائق–ساعة) الإشارات في جلسة نيويورك 12:00–20:00 UTC فقط. الفريمات 4 ساعات ويومي بدون فلتر جلسة.</p>
+          <p><strong>تصنيف القوة:</strong> 80+ قوية جداً · 68+ قوية · 62–67 متوسطة.</p>
+          <p><strong>ملاحظة:</strong> التحليل يستخدم الشموع المقفولة فقط.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="panel news-card" id="newsCard" aria-label="أخبار الذهب">
+    <div class="card-head wrap-head">
+      <h2>أخبار وتقويم الذهب (USD) <span id="newsSource" class="badge">—</span></h2>
+      <span class="muted small-text" id="newsUpdated"></span>
+    </div>
+    <p id="newsWarn" class="news-warn hidden" role="alert"></p>
+    <div id="newsList" class="news-list">
+      <p class="empty">جارٍ تحميل الأخبار والتقويم الاقتصادي...</p>
+    </div>
+    <button id="btnMoreNews" class="btn ghost small hidden" type="button">عرض كل الأخبار</button>
+    <div id="headlinesWrap" class="headlines hidden">
+      <h3>عناوين أخبار السوق</h3>
+      <div id="headlinesList" class="headline-list"></div>
     </div>
   </section>
 
   <footer class="footer">
     <p>
       <strong>إخلاء مسؤولية:</strong> هذا الموقع أداة تحليل فني وتعليمية آلية. مفيش أي ضمان للربح، والتحليل ليس نصيحة استثمارية.
-      السوق فيه مخاطر، والنتائج التاريخية لا تدل على المستقبل. جرّب على حساب تجريبي أولاً ولا تخاطر بأموال لا تتحمل خسارتها.
+      السوق فيه مخاطر، والنتائج التاريخية لا تدل على المستقبل. جرّب على حساب تجريبي أولاً.
     </p>
-    <p class="muted small-text">مبني بدون مكتبات خارجية · يعمل من أي جهاز (موبايل أو كمبيوتر) · بيانات الذهب من مزود سحابي مجاني · ملفاتك لا تُرفع لأي خادم.</p>
+    <p class="muted small-text">مبني بدون مكتبات خارجية · يعمل من أي جهاز · بيانات الذهب من مزود سحابي مجاني · ملفاتك لا تُرفع لأي خادم.</p>
   </footer>
 </div>
 
 <script src="assets/js/engine.js?v=4"></script>
 <script src="assets/js/chart.js?v=5"></script>
-<script src="assets/js/ai.js?v=8"></script>
-<script src="assets/js/app.js?v=11"></script>
+<script src="assets/js/ai.js?v=9"></script>
+<script src="assets/js/app.js?v=12"></script>
 </body>
 </html>

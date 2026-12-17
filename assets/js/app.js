@@ -35,9 +35,12 @@
     news: [],
     headlines: [],
     newsWarn: '',
-    newsUpdated: 0
+    newsUpdated: 0,
+    newsExpanded: false
   };
 
+  var chatState = { history: [], busy: false, started: false };
+  var DATA_COUNT = 500;
   var timers = { tick: null, auto: null, clock: null, status: null };
   var chart = null;
   var $ = function (id) { return document.getElementById(id); };
@@ -203,7 +206,7 @@
 
   function runCloud() {
     var tf = $('interval').value;
-    var count = +$('limit').value || 500;
+    var count = DATA_COUNT;
     setStatus('جارٍ جلب شموع الذهب XAUUSD...');
     var btn = $('btnAnalyze');
     btn.disabled = true;
@@ -218,7 +221,6 @@
         source: 'cloud',
         label: CLOUD_SYMBOL + ' · ' + (TF_LABEL[tf] || tf) + ' · بيانات سحابية'
       });
-      $('liveAiOut').classList.add('hidden');
       startTicker();
       loadNews();
       setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز. التحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
@@ -281,7 +283,7 @@
   function runLocal() {
     var symbol = goldSymbol();
     var tf = $('interval').value;
-    var count = +$('limit').value || 500;
+    var count = DATA_COUNT;
     setStatus('جارٍ جلب شموع الذهب من منصة Exness (' + symbol + ' · ' + TF_LABEL[tf] + ')...');
     var btn = $('btnAnalyze');
     btn.disabled = true;
@@ -297,7 +299,6 @@
         source: 'exness',
         label: data.symbol + ' · ' + (TF_LABEL[data.timeframe] || data.timeframe) + ' · Exness'
       });
-      $('liveAiOut').classList.add('hidden');
       startTicker();
       loadNews();
       loadStatus();
@@ -392,7 +393,7 @@
     if (!state.analysis || !state.analysis.ok) return;
     if (state.meta.source !== 'cloud' && state.meta.source !== 'exness') return;
     var ms = TF_MS[state.meta.interval];
-    if (!ms || !tick || !isFinite(tick.bid) || !isFinite(tick.time)) { renderLiveRead(); return; }
+    if (!ms || !tick || !isFinite(tick.bid) || !isFinite(tick.time)) return;
     var closedCandles = state.analysis.candles;
     var last = closedCandles[closedCandles.length - 1];
     var bucket = Math.floor(tick.time / ms) * ms;
@@ -410,16 +411,8 @@
       state.liveCandle = null;
     }
     renderChart();
-    renderLiveRead();
     updateLiveBar();
     updateCountdown();
-  }
-
-  function renderLiveRead() {
-    var a = state.analysis;
-    var el = $('liveReadText');
-    if (!a || !a.ok || !el) return;
-    el.textContent = AI.liveNarrative(a, state.tick, state.meta, state.newsWarn);
   }
 
   function refreshAnalysisNow() {
@@ -428,7 +421,7 @@
     state.refreshing = true;
     var src = state.meta.source;
     var tf = state.meta.interval;
-    var count = +$('limit').value || 500;
+    var count = DATA_COUNT;
     var req;
     if (src === 'cloud') {
       req = fetchCloudRates(tf, count);
@@ -569,11 +562,18 @@
     warnEl.textContent = warn;
     warnEl.classList.toggle('hidden', !warn);
 
-    var shown = items.filter(function (it) { return it.date >= now - 6 * 3600 * 1000 && it.date <= now + 72 * 3600 * 1000; }).slice(0, 40);
-    if (!shown.length) {
+    var all = items.filter(function (it) { return it.date >= now - 6 * 3600 * 1000 && it.date <= now + 72 * 3600 * 1000; }).slice(0, 40);
+    var moreBtn = $('btnMoreNews');
+    if (!all.length) {
       $('newsList').innerHTML = '<p class="empty">لا توجد أخبار أمريكية مهمة خلال الفترة القادمة.</p>';
+      if (moreBtn) moreBtn.classList.add('hidden');
       renderHeadlines();
       return;
+    }
+    var shown = state.newsExpanded ? all : all.slice(0, 6);
+    if (moreBtn) {
+      moreBtn.classList.toggle('hidden', all.length <= 6);
+      moreBtn.textContent = state.newsExpanded ? 'عرض أقل' : 'عرض كل الأخبار (' + all.length + ')';
     }
     $('newsList').innerHTML = shown.map(function (it) {
       var impactCls = it.impact === 'High' ? 'high' : 'med';
@@ -600,7 +600,7 @@
     var wrap = $('headlinesWrap');
     var list = $('headlinesList');
     if (!wrap || !list) return;
-    var items = state.headlines || [];
+    var items = (state.headlines || []).slice(0, 6);
     if (!items.length) {
       wrap.classList.add('hidden');
       return;
@@ -689,7 +689,6 @@
     renderDetail();
     renderStats();
     renderZones();
-    renderLiveRead();
     updateQuote();
     updateLiveBar();
     updateCountdown();
@@ -714,7 +713,7 @@
     $('sumSetupsSub').textContent = st.buys + ' شراء · ' + st.sells + ' بيع';
 
     $('sumWinRate').textContent = st.closed ? st.winRate.toFixed(1) + '%' : '—';
-    $('sumWinRateSub').textContent = st.closed ? st.wins + ' ربح من ' + st.closed + ' مكتملة' : 'لا توجد نتائج مكتملة';
+    $('sumWinRateSub').textContent = st.closed ? '(' + st.wins + ' من ' + st.closed + ')' : '';
 
     var rEl = $('sumTotalR');
     rEl.textContent = (st.totalR >= 0 ? '+' : '') + st.totalR.toFixed(1) + 'R';
@@ -816,44 +815,7 @@
         level('المخاطرة', stopPct.toFixed(2) + '%', '') +
       '</div>' +
       '<div class="detail-row"><span class="muted">الحالة:</span> ' + statusBadge(s) + '</div>' +
-      '<h4>محفزات الانعكاس</h4><ul class="factors">' + factorsHtml + '</ul>' +
-      '<div class="ai-box">' +
-        '<div class="ai-box-head"><h4>الشرح الذكي</h4>' +
-        '<button id="aiExplainBtn" class="btn small" type="button">' + (activeKey() ? 'اسأل الذكاء الاصطناعي الخارجي' : 'الشرح المحلي') + '</button></div>' +
-        '<pre id="aiLocal" class="narrative"></pre>' +
-        '<div id="aiExternalWrap" class="hidden"><div class="ai-sep"></div><pre id="aiOutput" class="narrative ext"></pre></div>' +
-      '</div>';
-
-    var local = AI.localNarrative(s, a, state.meta);
-    if (state.newsWarn) local += '\n' + state.newsWarn;
-    $('aiLocal').textContent = local;
-    wireAiButton();
-  }
-
-  function wireAiButton() {
-    var btn = $('aiExplainBtn');
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      var s = getSelected();
-      if (!s) return;
-      if (!activeKey()) {
-        openSettings();
-        setStatus('أضف مفتاح ' + (state.aiCfg.provider === 'groq' ? 'Groq' : 'Gemini') + ' من الإعدادات أولاً لاستخدام التحليل الخارجي. الشرح المحلي يعمل بدون مفتاح.', true);
-        return;
-      }
-      var wrap = $('aiExternalWrap');
-      var out = $('aiOutput');
-      wrap.classList.remove('hidden');
-      out.textContent = 'جارٍ الاتصال بالذكاء الاصطناعي...';
-      btn.disabled = true;
-      AI.externalNarrative(s, state.analysis, state.meta, state.aiCfg).then(function (text) {
-        out.textContent = text;
-      }).catch(function (err) {
-        out.textContent = 'فشل الاتصال: ' + err.message + '\nتأكد من المفتاح واسم الموديل واتصالك بالإنترنت.';
-      }).then(function () {
-        btn.disabled = false;
-      });
-    });
+      '<h4>محفزات الانعكاس</h4><ul class="factors">' + factorsHtml + '</ul>';
   }
 
   // ===================== الإحصائيات =====================
@@ -962,6 +924,8 @@
 
   function applySourceUi() {
     var sel = $('symbol');
+    var symField = $('symbolField');
+    if (symField) symField.style.display = state.source === 'cloud' ? 'none' : 'flex';
     if (state.source === 'cloud') {
       if (sel.getAttribute('data-sig') !== 'cloud') {
         sel.innerHTML = '<option value="XAUUSD">XAUUSD — ذهب / دولار</option>';
@@ -986,15 +950,19 @@
     $('aiModel').value = currentModel();
     $('aiModel').placeholder = 'تلقائي — يختار أفضل موديل متاح';
     var badge = $('aiBadge');
+    var chatBadge = $('chatModeBadge');
+    var chatHint = $('chatHint');
     if (activeKey()) {
       badge.textContent = 'ذكاء اصطناعي: ' + providerLabel() + ' مفعّل';
       badge.classList.add('on');
+      if (chatBadge) { chatBadge.textContent = providerLabel() + ' · جاهز'; chatBadge.classList.add('on'); }
+      if (chatHint) chatHint.textContent = 'اكتب سؤالك عن الذهب أو عن أي صفقة. الردود تيجي من ' + providerLabel() + '.';
     } else {
-      badge.textContent = 'محرك ذكي محلي';
+      badge.textContent = 'محرك محلي';
       badge.classList.remove('on');
+      if (chatBadge) { chatBadge.textContent = 'محلي · بدون مفتاح'; chatBadge.classList.remove('on'); }
+      if (chatHint) chatHint.textContent = 'الشرح المحلي شغال بدون مفتاح. عشان الأسئلة الحرة، أضف مفتاح Gemini أو Groq من الإعدادات.';
     }
-    var btn = $('aiExplainBtn');
-    if (btn) btn.textContent = activeKey() ? 'اسأل الذكاء الاصطناعي الخارجي' : 'الشرح المحلي';
   }
 
   function openSettings() {
@@ -1160,6 +1128,105 @@
     setTimeout(function () { if (chart) chart.schedule(); }, 150);
   }
 
+  // ===================== المساعد الذكي (شات) =====================
+  function chatScroll() {
+    var box = $('chatMessages');
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+
+  function chatPush(role, text, cls) {
+    var box = $('chatMessages');
+    var row = document.createElement('div');
+    row.className = 'chat-msg ' + role + (cls ? ' ' + cls : '');
+    var bubble = document.createElement('div');
+    bubble.className = 'chat-bubble';
+    bubble.textContent = text;
+    row.appendChild(bubble);
+    box.appendChild(row);
+    chatScroll();
+    return row;
+  }
+
+  function setChatBusy(on) {
+    chatState.busy = !!on;
+    $('chatInput').disabled = !!on;
+    $('btnChatSend').disabled = !!on;
+    $('chatCard').classList.toggle('busy', !!on);
+  }
+
+  function selectedSummary() {
+    var s = getSelected();
+    if (!s && state.analysis && state.analysis.ok && state.analysis.setups.length) {
+      s = state.analysis.setups[state.analysis.setups.length - 1];
+    }
+    if (!s) return '';
+    return 'الصفقة المختارة: ' + (s.side === 'buy' ? 'شراء' : 'بيع') + ' بثقة ' + s.score + '/100، دخول ' + fmt(s.entry) + '، وقف ' + fmt(s.stop) + '، هدف 1 ' + fmt(s.tp1) + '، هدف 2 ' + fmt(s.tp2) + '، هدف 3 ' + fmt(s.tp3) + '، الحالة ' + s.status + '، النتيجة ' + s.resultR.toFixed(2) + 'R.';
+  }
+
+  function chatLocalAnswer(q) {
+    var a = state.analysis;
+    if (!a || !a.ok) return 'التحليل لسه بيتحمل. استنى ثانية وحاول تاني.';
+    var text = String(q || '');
+    if (/دعم|مقاومة|مناطق|منطقة/.test(text)) {
+      var price = state.tick && isFinite(state.tick.bid) ? state.tick.bid : a.last.price;
+      var zones = a.zones || [];
+      var above = zones.filter(function (z) { return z.price > price; }).slice(0, 3);
+      var below = zones.filter(function (z) { return z.price <= price; }).slice(-3);
+      var lines = ['السعر الحالي ' + fmt(price) + ' والاتجاه العام ' + a.trend.label + '.'];
+      if (below.length) lines.push('أقرب مناطق تحت السعر: ' + below.map(function (z) { return fmt(z.price); }).join(' · ') + '.');
+      if (above.length) lines.push('أقرب مناطق فوق السعر: ' + above.map(function (z) { return fmt(z.price); }).join(' · ') + '.');
+      if (!above.length && !below.length) lines.push('لا توجد مناطق واضحة حالياً.');
+      lines.push('راقب شمعة رفض أو اجتياح سيولة عند أي منطقة قبل الدخول.');
+      lines.push('ده تحليل تعليمي مش نصيحة استثمارية.');
+      return lines.join('\n');
+    }
+    if (/صفقة|إشارة|شراء|بيع|خطة|دخول|وقف/.test(text)) {
+      var s = getSelected() || (a.setups.length ? a.setups[a.setups.length - 1] : null);
+      if (!s) return 'مفيش إشارة انعكاس مطابقة للشروط على الفريم الحالي دلوقتي.';
+      return AI.localNarrative(s, a, state.meta);
+    }
+    return AI.liveNarrative(a, state.tick, state.meta, state.newsWarn);
+  }
+
+  function sendChat(text) {
+    text = String(text || '').trim();
+    if (!text || chatState.busy) return;
+    if (!state.analysis || !state.analysis.ok) {
+      chatPush('assistant', 'التحليل لسه بيتحمل. استنى ثانية وحاول تاني.');
+      return;
+    }
+    chatPush('user', text);
+    chatState.history.push({ role: 'user', content: text });
+    if (chatState.history.length > 12) chatState.history = chatState.history.slice(-12);
+    if (!activeKey()) {
+      var ans = chatLocalAnswer(text);
+      chatPush('assistant', ans);
+      chatState.history.push({ role: 'assistant', content: ans });
+      return;
+    }
+    setChatBusy(true);
+    var typing = chatPush('assistant', 'جارٍ الكتابة...', 'typing');
+    var hist = chatState.history.slice();
+    AI.chat(hist, state.analysis, state.tick, state.meta, state.newsWarn, state.aiCfg, selectedSummary()).then(function (reply) {
+      if (typing.parentNode) typing.parentNode.removeChild(typing);
+      chatPush('assistant', reply);
+      chatState.history.push({ role: 'assistant', content: reply });
+    }).catch(function (err) {
+      if (typing.parentNode) typing.parentNode.removeChild(typing);
+      chatState.history.pop();
+      chatPush('assistant', 'مقدرتش أرد: ' + err.message, 'error');
+    }).then(function () {
+      setChatBusy(false);
+    });
+  }
+
+  function initChat() {
+    if (chatState.started) return;
+    chatState.started = true;
+    $('chatMessages').innerHTML = '';
+    chatPush('assistant', 'أهلاً 👋 أنا مساعدك للذهب. اضغط أحد الأزرار السريعة أو اسألني عن السوق أو عن أي صفقة.');
+  }
+
   // ===================== ربط الأحداث =====================
   function selectSetup(id) {
     state.selectedId = id;
@@ -1178,10 +1245,37 @@
   function bind() {
     $('formControls').addEventListener('submit', function (e) { e.preventDefault(); runLive(); });
 
-    ['symbol', 'interval', 'limit'].forEach(function (id) {
+    ['symbol', 'interval'].forEach(function (id) {
       $(id).addEventListener('change', function () {
         if (state.meta.source === 'cloud' || state.meta.source === 'exness' || state.live) runLive();
       });
+    });
+
+    $('btnMoreNews').addEventListener('click', function () {
+      state.newsExpanded = !state.newsExpanded;
+      renderNews();
+    });
+
+    // ===== المساعد الذكي (شات) =====
+    $('chatForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = $('chatInput');
+      var text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      sendChat(text);
+    });
+    $('chatChips').addEventListener('click', function (e) {
+      var chip = e.target.closest('.chip[data-q]');
+      if (chip) sendChat(chip.getAttribute('data-q'));
+    });
+    $('askSelectedBtn').addEventListener('click', function () {
+      var s = getSelected();
+      if (!s && state.analysis && state.analysis.ok && state.analysis.setups.length) {
+        s = state.analysis.setups[state.analysis.setups.length - 1];
+      }
+      if (!s) { sendChat('اقرأ السوق الآن'); return; }
+      sendChat('حلل الصفقة ' + (s.side === 'buy' ? 'الشراء' : 'البيع') + ' عند ' + fmt(s.entry));
     });
 
     $('btnDemo').addEventListener('click', function () {
@@ -1230,27 +1324,6 @@
         return;
       }
       if (e.target.closest('[data-close-alert]')) this.classList.add('hidden');
-    });
-
-    $('btnLiveAi').addEventListener('click', function () {
-      if (!state.analysis || !state.analysis.ok) return;
-      if (!activeKey()) {
-        openSettings();
-        setStatus('أضف مفتاح Gemini أو Groq من الإعدادات أولاً لاستخدام القراءة الخارجية. القراءة المحلية تعمل بدون مفتاح.', true);
-        return;
-      }
-      var out = $('liveAiOut');
-      var self = this;
-      out.classList.remove('hidden');
-      out.textContent = 'جارٍ الاتصال بالذكاء الاصطناعي...';
-      self.disabled = true;
-      AI.externalLiveNarrative(state.analysis, state.tick, state.meta, state.newsWarn, state.aiCfg).then(function (text) {
-        out.textContent = text;
-      }).catch(function (err) {
-        out.textContent = 'فشل الاتصال: ' + err.message + '\nتأكد من المفتاح والموديل واتصالك بالإنترنت.';
-      }).then(function () {
-        self.disabled = false;
-      });
     });
 
     $('btnSettings').addEventListener('click', function () {
@@ -1305,6 +1378,7 @@
     loadAiCfg();
     loadSourceCfg();
     bind();
+    initChat();
     timers.clock = setInterval(updateCountdown, 1000);
     runDemo();
     if (state.source === 'cloud') {

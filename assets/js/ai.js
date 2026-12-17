@@ -206,6 +206,31 @@
     });
   }
 
+  function parseLLMResponse(res, provider, label, model) {
+    return res.text().then(function (txt) {
+      var data;
+      try { data = JSON.parse(txt); } catch (e) { data = null; }
+      if (!res.ok) {
+        var msg = data && data.error && data.error.message ? data.error.message : ('HTTP ' + res.status);
+        if (res.status === 401 || res.status === 403) msg = 'المفتاح غير صالح أو منتهي (' + msg + ') — راجع مفتاح ' + label + ' في الإعدادات.';
+        else if (res.status === 404) msg = 'الموديل "' + model + '" غير متاح على ' + label + '. (' + msg + ')';
+        else if (res.status === 429) msg = 'تجاوزت حد الاستخدام المجاني لـ ' + label + ' — استنى شوية وحاول تاني. (' + msg + ')';
+        var err = new Error(label + ': ' + msg);
+        err.modelNotFound = res.status === 404;
+        throw err;
+      }
+      if (!data) throw new Error('رد غير صالح من الخدمة.');
+      if (provider === 'groq') {
+        var out = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (!out) throw new Error('رد فارغ من الخدمة.');
+        return out.trim();
+      }
+      var parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+      if (!parts || !parts.length) throw new Error('رد فارغ من الخدمة.');
+      return parts.map(function (p) { return p.text || ''; }).join('').trim();
+    });
+  }
+
   function sendLLM(provider, key, model, prompt, maxTokens) {
     var label = provider === 'groq' ? 'Groq' : 'Gemini';
     var url, options;
@@ -236,39 +261,57 @@
         })
       };
     }
-
-    return fetch(url, options).then(function (res) {
-      return res.text().then(function (txt) {
-        var data;
-        try { data = JSON.parse(txt); } catch (e) { data = null; }
-        if (!res.ok) {
-          var msg = data && data.error && data.error.message ? data.error.message : ('HTTP ' + res.status);
-          if (res.status === 401 || res.status === 403) msg = 'المفتاح غير صالح أو منتهي (' + msg + ') — راجع مفتاح ' + label + ' في الإعدادات.';
-          else if (res.status === 404) msg = 'الموديل "' + model + '" غير متاح على ' + label + '. (' + msg + ')';
-          else if (res.status === 429) msg = 'تجاوزت حد الاستخدام المجاني لـ ' + label + ' — استنى شوية وحاول تاني. (' + msg + ')';
-          var err = new Error(label + ': ' + msg);
-          err.modelNotFound = res.status === 404;
-          throw err;
-        }
-        if (!data) throw new Error('رد غير صالح من الخدمة.');
-        if (provider === 'groq') {
-          var out = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-          if (!out) throw new Error('رد فارغ من الخدمة.');
-          return out.trim();
-        }
-        var parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
-        if (!parts || !parts.length) throw new Error('رد فارغ من الخدمة.');
-        return parts.map(function (p) { return p.text || ''; }).join('').trim();
-      });
-    });
+    return fetch(url, options).then(function (res) { return parseLLMResponse(res, provider, label, model); });
   }
 
-  function requestLLM(prompt, cfg, maxTokens) {
-    var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
-    var key = (provider === 'groq' ? cfg.groqKey : cfg.geminiKey) || '';
+  // محادثة: messages = [{role:'system'|'user'|'assistant', content}] — نفس الموديل المختار تلقائياً
+  function sendChatLLM(provider, key, model, messages, maxTokens) {
     var label = provider === 'groq' ? 'Groq' : 'Gemini';
-    if (!key) return Promise.reject(new Error('أضف مفتاح ' + label + ' من الإعدادات أولاً.'));
+    var url, options;
+    if (provider === 'groq') {
+      url = 'https://api.groq.com/openai/v1/chat/completions';
+      options = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({
+          model: model,
+          temperature: 0.4,
+          max_tokens: maxTokens || 650,
+          messages: messages
+        })
+      };
+    } else {
+      // Gemini: التعليمات السياقية تتدمج في أول رسالة للمستخدم
+      var sys = '';
+      var turns = [];
+      messages.forEach(function (m) {
+        if (m.role === 'system') { sys += (sys ? '\n\n' : '') + m.content; return; }
+        turns.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] });
+      });
+      if (sys) {
+        for (var t = 0; t < turns.length; t++) {
+          if (turns[t].role === 'user') {
+            turns[t].parts[0].text = sys + '\n\n---\n\n' + turns[t].parts[0].text;
+            break;
+          }
+        }
+      }
+      url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
+      options = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: turns,
+          generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens || 650 }
+        })
+      };
+    }
+    return fetch(url, options).then(function (res) { return parseLLMResponse(res, provider, label, model); });
+  }
 
+  // يحل الموديل (يدوي أو تلقائي) ويجرّب بديل لو الموديل مش متاح
+  function withModelFallback(provider, key, cfg, sendFn) {
+    var label = provider === 'groq' ? 'Groq' : 'Gemini';
     var tried = [];
     function attempt() {
       return resolveModel(provider, key, cfg, tried).then(function (model) {
@@ -276,14 +319,65 @@
           throw new Error(label + ': مفيش موديل متاح اشتغل. جرّب تحدد اسم الموديل في الإعدادات.');
         }
         tried.push(model);
-        return sendLLM(provider, key, model, prompt, maxTokens).catch(function (err) {
-          // لو الموديل مش موجود، جرّب موديل تاني تلقائياً (لحد 3 محاولات)
+        return sendFn(model).catch(function (err) {
           if (err && err.modelNotFound && tried.length < 3) return attempt();
           throw err;
         });
       });
     }
     return attempt();
+  }
+
+  function requestLLM(prompt, cfg, maxTokens) {
+    var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
+    var key = (provider === 'groq' ? cfg.groqKey : cfg.geminiKey) || '';
+    var label = provider === 'groq' ? 'Groq' : 'Gemini';
+    if (!key) return Promise.reject(new Error('أضف مفتاح ' + label + ' من الإعدادات أولاً.'));
+    return withModelFallback(provider, key, cfg, function (model) {
+      return sendLLM(provider, key, model, prompt, maxTokens);
+    });
+  }
+
+  // بناء سياق المحادثة من حالة السوق الحالية
+  function chatContext(a, tick, meta, newsWarn, extra) {
+    var price = tick && isFinite(tick.bid) ? tick.bid : a.last.price;
+    var zones = (a.zones || []).slice(0, 5).map(function (z) {
+      return '- ' + (z.kind === 'support' ? 'دعم' : (z.kind === 'resistance' ? 'مقاومة' : 'محايدة')) + ' عند ' + f(z.price) + ' (' + z.touches + ' لمسات)';
+    }).join('\n') || '- لا توجد مناطق واضحة';
+    var setups = (a.setups || []).slice(-4).map(function (s) {
+      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' · وقف ' + f(s.stop) + ' · هدف1 ' + f(s.tp2) + ' · الحالة ' + ({ win: 'رابحة', loss: 'خاسرة', open: 'مفتوحة', be: 'تعادل' }[s.status] || s.status);
+    }).join('\n') || '- لا توجد إشارات';
+    var st = a.stats || {};
+    return [
+      'أنت مساعد تداول عربي مختصر وواضح داخل موقع تحليل انعكاسات الذهب XAUUSD.',
+      'جاوب بالعربية الفصحى المبسطة في نقاط قصيرة (أقل من 150 كلمة). اذكر الأرقام. لا تعطي وعوداً بالربح، ووضح أن التحليل تعليمي وليس نصيحة استثمارية.',
+      'قواعد الاستراتيجية: انعكاس بعد اجتياح سيولة أو شمعة رفض أو ابتلاع مع RSI وبولينجر. الإشارات عكس الاتجاه العام مستبعدة، والدرجة 62 فأكثر. الوقف خلف ذيل الاجتياح + 0.6 ATR. الأهداف 1R ثم 2R ثم 3R. على الفريمات القصيرة فلتر جلسة نيويورك 12:00–20:00 UTC.',
+      '',
+      'بيانات السوق الآن:',
+      'الرمز: ' + (meta.symbol || 'XAUUSD') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
+      'السعر الحالي: ' + f(price) + ' · الاتجاه العام: ' + a.trend.label + ' · تغير آخر 24 شمعة: ' + a.trend.changePct.toFixed(2) + '%',
+      'RSI: ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') + ' · ATR: ' + f(a.last.atr),
+      'إحصائيات الاختبار: ' + (st.total || 0) + ' صفقة · نسبة نجاح ' + (st.closed ? (st.winRate || 0).toFixed(1) + '%' : '-') + ' · إجمالي ' + (isFinite(st.totalR) ? st.totalR.toFixed(1) + 'R' : '-'),
+      'مناطق الدعم والمقاومة:\n' + zones,
+      'آخر الإشارات المستخرجة:\n' + setups,
+      newsWarn ? 'تنبيه أخبار: ' + newsWarn : 'لا يوجد تنبيه أخبار قريب.',
+      extra ? ('تفاصيل إضافية:\n' + extra) : ''
+    ].filter(function (l) { return l !== ''; }).join('\n');
+  }
+
+  // history: [{role:'user'|'assistant', content}] — ترجع نص رد المساعد
+  function chat(history, a, tick, meta, newsWarn, cfg, extra) {
+    var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
+    var key = (provider === 'groq' ? cfg.groqKey : cfg.geminiKey) || '';
+    var label = provider === 'groq' ? 'Groq' : 'Gemini';
+    if (!key) return Promise.reject(new Error('أضف مفتاح ' + label + ' من الإعدادات أولاً.'));
+    var sys = chatContext(a, tick, meta, newsWarn, extra);
+    var msgs = [{ role: 'system', content: sys }].concat((history || []).map(function (m) {
+      return { role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') };
+    }).filter(function (m) { return m.content.trim(); }));
+    return withModelFallback(provider, key, cfg, function (model) {
+      return sendChatLLM(provider, key, model, msgs, 650);
+    });
   }
 
   function externalNarrative(setup, a, meta, cfg) {
@@ -299,6 +393,7 @@
     liveNarrative: liveNarrative,
     externalNarrative: externalNarrative,
     externalLiveNarrative: externalLiveNarrative,
-    requestLLM: requestLLM
+    requestLLM: requestLLM,
+    chat: chat
   };
 })(window);
