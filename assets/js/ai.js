@@ -27,12 +27,14 @@
     var stopPct = Math.abs(setup.entry - setup.stop) / setup.entry * 100;
     lines.push('خطة الدخول: عند ' + f(setup.entry) + '.');
     lines.push('وقف الخسارة: ' + f(setup.stop) + ' (بُعد ' + stopPct.toFixed(2) + '% عن الدخول).');
-    lines.push('الأهداف: ' + f(setup.tp1) + ' (1R) ثم ' + f(setup.tp2) + ' (2R) ثم ' + f(setup.tp3) + ' (' + setup.rr3 + 'R).');
+    lines.push('الأهداف: ' + f(setup.tp1) + ' (1R) ثم ' + f(setup.tp2) + ' (' + setup.rr2 + 'R) ثم ' + f(setup.tp3) + ' (' + setup.rr3 + 'R).');
     lines.push('سياق السوق: الاتجاه العام ' + a.trend.label + '، RSI ' + (setup.rsi !== null ? setup.rsi.toFixed(1) : '-') + '، ATR ' + f(setup.atr) + '.');
     if (setup.status === 'win') {
-      lines.push('نتيجة الاختبار على البيانات: الهدف الثاني تحقق أولاً بنتيجة +' + setup.resultR + 'R قبل ضرب الوقف.');
+      lines.push('نتيجة الاختبار على البيانات: الهدف الثاني (' + setup.rr2 + 'R) تحقق أولاً بنتيجة +' + setup.resultR + 'R قبل ضرب الوقف.');
     } else if (setup.status === 'loss') {
       lines.push('نتيجة الاختبار على البيانات: الوقف ضُرب أولاً بنتيجة -1R. ده احتمال وارد في أي استراتيجية.');
+    } else if (setup.status === 'be') {
+      lines.push('نتيجة الاختبار على البيانات: الصفقة خرجت عند نقطة التعادل 0R بعد نقل الوقف لنقطة الدخول.');
     } else {
       lines.push('نتيجة الاختبار على البيانات: الصفقة لسه مفتوحة، والعائد الحالي ' + (setup.resultR >= 0 ? '+' : '') + setup.resultR.toFixed(2) + 'R.');
     }
@@ -102,7 +104,7 @@
       'الاتجاه العام: ' + a.trend.label + ' | RSI: ' + (setup.rsi !== null ? setup.rsi.toFixed(1) : '-') + ' | ATR: ' + f(setup.atr),
       'المحفزات المتحققة:\n' + factors,
       'عوامل غير متوفرة: ' + (missed || 'لا شيء'),
-      'نتيجة الاختبار التاريخي: ' + setup.status + ' (' + setup.resultR.toFixed(2) + 'R)',
+      'نتيجة الاختبار التاريخي: ' + ({ win: 'ربح', loss: 'خسارة', be: 'تعادل', open: 'مفتوحة' }[setup.status] || setup.status) + ' (' + setup.resultR.toFixed(2) + 'R)',
       '',
       'اكتب بأسلوب منظم من 5 نقاط قصيرة: 1) قراءة الانعكاس 2) قوة الإشارة ومدى اتفاقها مع الاتجاه العام 3) خطة الدخول وإدارة المخاطر 4) شرط إلغاء الفكرة 5) تحذير مخاطر موجز. لا تزيد عن 180 كلمة، ولا تعِد صياغة الأرقام فقط.'
     ].join('\n');

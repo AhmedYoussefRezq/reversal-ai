@@ -290,6 +290,7 @@ button, input, select { font-family: inherit; font-size: 14px; }
 .tag.win { color: #86efac; background: var(--green-dim); }
 .tag.loss { color: #fca5a5; background: var(--red-dim); }
 .tag.open { color: #fcd34d; background: rgba(245, 185, 66, 0.12); }
+.tag.be { color: #cbd5e1; background: rgba(148, 163, 184, 0.16); }
 
 .score {
   display: inline-block;

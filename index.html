@@ -7,7 +7,7 @@
   <meta name="description" content="موقع لتحليل الذهب XAUUSD من الموبايل أو الكمبيوتر بدون أي برامج: شارت وأسعار مباشرة وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
   <meta name="theme-color" content="#070b14">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1526'/%3E%3Cpath d='M46 22a16 16 0 1 0 2 18' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M46 14v10H36' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/css/style.css?v=5">
+  <link rel="stylesheet" href="assets/css/style.css?v=6">
 </head>
 <body>
 <div class="app">
@@ -246,7 +246,7 @@
             <th>وقف الخسارة</th>
             <th>الهدف 1</th>
             <th>الهدف 2</th>
-            <th>حتى 3R</th>
+            <th>العائد</th>
             <th>النتيجة</th>
           </tr>
         </thead>
@@ -256,7 +256,7 @@
     </div>
     <p class="muted small-text">
       «النتيجة» نتيجة اختبار تاريخي آلي على الشموع المحمّلة: يُعتبر الهدف الثاني (2R) ربحاً إذا تحقق قبل وقف الخسارة، والوقف خسارة -1R.
-      الصفقات المفتوحة هي التي لم تصل لنتيجة خلال آخر 60 شمعة.
+      الإشارات المعاكسة للاتجاه العام مستبعدة. الصفقات المفتوحة هي التي لم تصل لنتيجة خلال آخر 60 شمعة.
     </p>
   </section>
 
@@ -278,13 +278,14 @@
         <li><strong>ابتلاع أو اندفاع (12 نقطة):</strong> شمعة عكسية قوية تبتلع الشمعة السابقة أو تغلق خارج مداها.</li>
         <li><strong>RSI (20 نقطة):</strong> تشبع بيعي/شرائي مع بداية ارتداد، أو ديفرجنس سعري مع الزخم.</li>
         <li><strong>ابتعد عن النطاق (12 نقطة):</strong> السعر يلمس حدود بولينجر أو يبتعد عن المتوسط ثم يرتد.</li>
-        <li><strong>فلتر الاتجاه (12 نقطة):</strong> نقاط إضافية عندما تكون الإشارة مع الاتجاه العام.</li>
+        <li><strong>فلتر الاتجاه (12 نقطة):</strong> نقاط إضافية عندما تكون الإشارة مع الاتجاه العام، ونصف النقاط في السوق العرضي. الإشارة عكس الاتجاه العام تُستبعد نهائياً.</li>
         <li><strong>تأكيد الحجم (6 نقاط):</strong> حجم تيكات أعلى من المتوسط في شمعة الانعكاس.</li>
       </ol>
       <div class="strategy-notes">
-        <p><strong>الدخول:</strong> عند إغلاق شمعة الانعكاس. <strong>الوقف:</strong> خلف ذيل الاجتياح + مسافة من ATR.</p>
-        <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>التقاط الصفقات:</strong> كل إشارة درجتها 55 فأكثر، ولا تتكرر إشارة جديدة خلال 6 شموع.</p>
-        <p><strong>تصنيف القوة:</strong> 80+ قوية جداً · 68+ قوية · 55+ متوسطة.</p>
+        <p><strong>الدخول:</strong> عند إغلاق شمعة الانعكاس، بشرط إغلاق قوي في اتجاه الانعكاس (الشمعة تقفل داخل أفضل 60% من مداها). <strong>الوقف:</strong> خلف ذيل الاجتياح + 0.6 من ATR.</p>
+        <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>التقاط الصفقات:</strong> كل إشارة درجتها 62 فأكثر، ولا تتكرر إشارة جديدة خلال 6 شموع.</p>
+        <p><strong>فلتر الجلسة:</strong> على الفريمات القصيرة (5 دقائق حتى ساعة) الإشارات تُلتقط فقط في جلسة نيويورك 12:00–20:00 UTC (حوالي 2:00–10:00 مساءً بتوقيت القاهرة). الفريمات 4 ساعات ويومي بدون فلتر جلسة.</p>
+        <p><strong>تصنيف القوة:</strong> 80+ قوية جداً · 68+ قوية · 62–67 متوسطة.</p>
         <p><strong>ملاحظة:</strong> التحليل يستخدم الشموع المقفولة فقط، فلا تتغير الإشارة مع حركة الشمعة الحالية.</p>
       </div>
       <h3 class="zones-title">مناطق الدعم والمقاومة الحالية</h3>
@@ -301,9 +302,9 @@
   </footer>
 </div>
 
-<script src="assets/js/engine.js?v=3"></script>
+<script src="assets/js/engine.js?v=4"></script>
 <script src="assets/js/chart.js?v=4"></script>
-<script src="assets/js/ai.js?v=6"></script>
-<script src="assets/js/app.js?v=8"></script>
+<script src="assets/js/ai.js?v=7"></script>
+<script src="assets/js/app.js?v=9"></script>
 </body>
 </html>

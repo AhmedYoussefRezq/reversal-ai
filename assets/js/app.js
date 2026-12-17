@@ -217,7 +217,7 @@
       $('liveAiOut').classList.add('hidden');
       startTicker();
       loadNews();
-      setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز. التحليل يتحدث تلقائياً.');
+      setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز. التحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
     }).catch(function (err) {
       stopTicker();
       state.live = false;
@@ -297,7 +297,7 @@
       startTicker();
       loadNews();
       loadStatus();
-      setStatus('متصل بمنصة Exness: تم تحليل ' + data.symbol + ' على فريم ' + (TF_LABEL[tf] || tf) + ' (' + data.candles.length + ' شمعة مقفولة). الشارت حي والتحليل يتحدث تلقائياً.');
+      setStatus('متصل بمنصة Exness: تم تحليل ' + data.symbol + ' على فريم ' + (TF_LABEL[tf] || tf) + ' (' + data.candles.length + ' شمعة مقفولة). الشارت حي والتحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
     }).catch(function (err) {
       stopTicker();
       state.live = false;
@@ -619,9 +619,22 @@
     applyCandles(candles, { symbol: 'XAUUSD تجريبي', interval: '15m', source: 'demo', label: 'ذهب تجريبي · محاكاة' });
   }
 
+  // فلتر جلسة نيويورك للفريمات القصيرة فقط (12:00–20:00 UTC) — الفريمات 4 ساعات ويومي بدون فلتر
+  function isIntradayInterval(interval) {
+    return interval === '5m' || interval === '15m' || interval === '30m' || interval === '1h';
+  }
+
+  function strategyOptions(meta) {
+    return meta && isIntradayInterval(meta.interval) ? { sessionStart: 12, sessionEnd: 20 } : {};
+  }
+
+  function sessionNote(meta) {
+    return meta && isIntradayInterval(meta.interval) ? ' · فلتر الجلسة مفعّل: 12:00–20:00 UTC (جلسة نيويورك)' : '';
+  }
+
   function applyCandles(candles, meta, opts) {
     opts = opts || {};
-    var a = E.analyze(candles);
+    var a = E.analyze(candles, strategyOptions(meta));
     if (!a.ok) {
       setStatus(a.error, true);
       return;
@@ -723,6 +736,7 @@
   function statusBadge(s) {
     if (s.status === 'win') return '<span class="tag win">ربح +' + s.resultR + 'R</span>';
     if (s.status === 'loss') return '<span class="tag loss">خسارة -1R</span>';
+    if (s.status === 'be') return '<span class="tag be">تعادل 0R</span>';
     return '<span class="tag open">مفتوحة ' + (s.resultR >= 0 ? '+' : '') + s.resultR.toFixed(1) + 'R</span>';
   }
 
@@ -749,7 +763,7 @@
         '<td class="num down">' + fmt(s.stop) + '</td>' +
         '<td class="num up">' + fmt(s.tp1) + '</td>' +
         '<td class="num up">' + fmt(s.tp2) + '</td>' +
-        '<td class="num">1:' + s.rr3 + '</td>' +
+        '<td class="num">1:' + s.rr2 + '</td>' +
         '<td>' + statusBadge(s) + '</td>' +
         '</tr>';
     });
@@ -788,7 +802,7 @@
         level('الدخول', fmt(s.entry), '') +
         level('وقف الخسارة', fmt(s.stop), 'down') +
         level('الهدف الأول (1R)', fmt(s.tp1), 'up') +
-        level('الهدف الثاني (2R)', fmt(s.tp2), 'up') +
+        level('الهدف الثاني (' + s.rr2 + 'R)', fmt(s.tp2), 'up') +
         level('الهدف الثالث (' + s.rr3 + 'R)', fmt(s.tp3), 'up') +
         level('المخاطرة', stopPct.toFixed(2) + '%', '') +
       '</div>' +
@@ -840,7 +854,7 @@
     var st = a.stats;
     var items = [
       ['صفقات مستخرجة', st.total],
-      ['مكتملة (ربح / خسارة)', st.wins + ' / ' + st.losses],
+      [st.breakevens ? 'مكتملة (ربح / خسارة / تعادل)' : 'مكتملة (ربح / خسارة)', st.wins + ' / ' + st.losses + (st.breakevens ? ' / ' + st.breakevens : '')],
       ['نسبة النجاح', st.closed ? st.winRate.toFixed(1) + '%' : '—'],
       ['إجمالي النتائج', (st.totalR >= 0 ? '+' : '') + st.totalR.toFixed(1) + 'R'],
       ['متوسط الربح', '+' + st.avgWinR.toFixed(2) + 'R'],

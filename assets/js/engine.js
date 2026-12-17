@@ -8,11 +8,21 @@
   var DEFAULTS = {
     swingStrength: 2,
     lookbackBars: 500,
-    minScore: 55,
+    minScore: 62,
     cooldown: 6,
     horizon: 60,
     targetR: 2,
-    atrStopMult: 0.35
+    atrStopMult: 0.6,
+    allowCounter: true,
+    trendMode: 'skipAgainst',
+    requireRsi: false,
+    strongClose: true,
+    sessionStart: null,
+    sessionEnd: null,
+    exitMode: 'fixed',
+    beAtR: 0.8,
+    minRiskAtr: 0.4,
+    maxRiskAtr: 2.5
   };
 
   function ema(values, period) {
@@ -168,6 +178,14 @@
       if (!A || A <= 0 || rsi14[i] === null) continue;
       if (i - lastSetup < opts.cooldown) continue;
 
+      if (opts.sessionStart !== null && opts.sessionStart !== undefined) {
+        var hUTC = new Date(c.time).getUTCHours();
+        var inSession = opts.sessionEnd >= opts.sessionStart
+          ? (hUTC >= opts.sessionStart && hUTC < opts.sessionEnd)
+          : (hUTC >= opts.sessionStart || hUTC < opts.sessionEnd);
+        if (!inSession) continue;
+      }
+
       var range = Math.max(c.high - c.low, 1e-9);
       var body = Math.abs(c.close - c.open);
       var lowerWick = Math.min(c.open, c.close) - c.low;
@@ -195,14 +213,14 @@
       if (isBuy) {
         stop = stopBase - opts.atrStopMult * A;
         risk = entry - stop;
-        if (risk < 0.4 * A) { stop = entry - 0.4 * A; risk = entry - stop; }
-        if (risk > 2.5 * A) { stop = entry - 2.5 * A; risk = entry - stop; }
+        if (risk < opts.minRiskAtr * A) { stop = entry - opts.minRiskAtr * A; risk = entry - stop; }
+        if (risk > opts.maxRiskAtr * A) { stop = entry - opts.maxRiskAtr * A; risk = entry - stop; }
       } else {
         stopBase = pick.sweepPrice !== null ? Math.max(c.high, pick.sweepPrice) : c.high;
         stop = stopBase + opts.atrStopMult * A;
         risk = stop - entry;
-        if (risk < 0.4 * A) { stop = entry + 0.4 * A; risk = stop - entry; }
-        if (risk > 2.5 * A) { stop = entry + 2.5 * A; risk = stop - entry; }
+        if (risk < opts.minRiskAtr * A) { stop = entry + opts.minRiskAtr * A; risk = stop - entry; }
+        if (risk > opts.maxRiskAtr * A) { stop = entry + opts.maxRiskAtr * A; risk = stop - entry; }
       }
       if (!(risk > 0)) continue;
 
@@ -212,9 +230,11 @@
       var tp2 = entry + dir * risk * rr2;
       var tp3 = entry + dir * risk * rr3;
 
-      // اختبار خلفي بسيط: الهدف الثاني مقابل الوقف
-      var target = isBuy ? tp2 : tp2;
+      // اختبار خلفي: الهدف مقابل الوقف (+ خيار نقل الوقف لنقطة الدخول بعد تحقيق ربح معين)
+      var target = tp2;
       var status = 'open', resultR = 0, exitIndex = null, exitPrice = null, mfeR = 0, maeR = 0;
+      var curStop = stop;
+      var beDone = false;
       var end = Math.min(i + opts.horizon, n - 1);
       for (var j = i + 1; j <= end; j++) {
         var b = candles[j];
@@ -222,10 +242,17 @@
         var adv = isBuy ? (entry - b.low) / risk : (b.high - entry) / risk;
         if (fav > mfeR) mfeR = fav;
         if (adv > maeR) maeR = adv;
-        var hitStop = isBuy ? b.low <= stop : b.high >= stop;
+        var hitStop = isBuy ? b.low <= curStop : b.high >= curStop;
         var hitTp = isBuy ? b.high >= target : b.low <= target;
-        if (hitStop) { status = 'loss'; resultR = -1; exitIndex = j; exitPrice = stop; break; }
+        if (hitStop) {
+          if (beDone) { status = 'be'; resultR = 0; } else { status = 'loss'; resultR = -1; }
+          exitIndex = j; exitPrice = curStop; break;
+        }
         if (hitTp) { status = 'win'; resultR = rr2; exitIndex = j; exitPrice = target; break; }
+        if (opts.exitMode === 'be' && !beDone && fav >= opts.beAtR) {
+          beDone = true;
+          curStop = entry;
+        }
       }
       if (status === 'open') {
         var lastC = candles[n - 1];
@@ -263,7 +290,8 @@
     // ===== الإحصائيات =====
     var closed = setups.filter(function (s) { return s.status !== 'open'; });
     var wins = closed.filter(function (s) { return s.resultR > 0; });
-    var losses = closed.filter(function (s) { return s.resultR <= 0; });
+    var losses = closed.filter(function (s) { return s.resultR < 0; });
+    var breakevens = closed.filter(function (s) { return s.resultR === 0; });
     var grossWin = wins.reduce(function (a, s) { return a + s.resultR; }, 0);
     var grossLoss = Math.abs(losses.reduce(function (a, s) { return a + s.resultR; }, 0));
     var totalR = closed.reduce(function (a, s) { return a + s.resultR; }, 0);
@@ -282,6 +310,7 @@
       closed: closed.length,
       wins: wins.length,
       losses: losses.length,
+      breakevens: breakevens.length,
       open: setups.length - closed.length,
       buys: setups.filter(function (s) { return s.side === 'buy'; }).length,
       sells: setups.filter(function (s) { return s.side === 'sell'; }).length,
@@ -336,6 +365,10 @@
 
     function evaluateSide(side) {
       var isBuy = side === 'buy';
+      if (opts.strongClose) {
+        if (isBuy && (c.close - c.low) / range < 0.6) return null;
+        if (!isBuy && (c.high - c.close) / range < 0.6) return null;
+      }
       var factors = [];
       var score = 0;
       var sweepPrice = null;
@@ -406,7 +439,9 @@
         var lastH = rHighs[rHighs.length - 1];
         if (c.high > lastH.price && rsi14[lastH.index] !== null && rNow < rsi14[lastH.index] - 2) diverg = true;
       }
-      if (oversold || diverg) {
+      var rsiHit = !!(oversold || diverg);
+      if (!rsiHit && opts.requireRsi) return null;
+      if (rsiHit) {
         score += 20;
         factors.push({
           key: 'rsi', weight: 20, hit: true,
@@ -436,6 +471,9 @@
       // 6) الاتجاه العام (فلتر)
       var withTrend = isBuy ? trendDirAt(i) === 'up' : trendDirAt(i) === 'down';
       var neutralTrend = trendDirAt(i) === 'range';
+      if (opts.trendMode === 'withOnly' && !withTrend) return null;
+      if (opts.trendMode === 'skipAgainst' && !withTrend && !neutralTrend) return null;
+      if (opts.allowCounter === false && opts.trendMode === 'all' && !withTrend && !neutralTrend) return null;
       if (withTrend) {
         score += 12;
         factors.push({ key: 'trend', weight: 12, hit: true, detail: 'الإشارة مع الاتجاه العام (' + (isBuy ? 'صاعد' : 'هابط') + ') — انعكاس مؤقت داخل اتجاه' });
