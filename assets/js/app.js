@@ -692,8 +692,7 @@
   }
 
   function strategyOptions(meta) {
-    var o = { lookbackBars: 1500, zoneLookback: 240 };
-    if (meta && isIntradayInterval(meta.interval)) { o.sessionStart = 12; o.sessionEnd = 20; }
+    var o = { lookbackBars: 1500, zoneLookback: 240, minScore: 50, htfFilter: 'none', trendMode: 'all', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
     var h = 60;
     if (meta && (meta.interval === '5m' || meta.interval === '15m')) h = 20;
     else if (meta && (meta.interval === '30m' || meta.interval === '1h')) h = 30;
