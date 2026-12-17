@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>محلل الانعكاسات الذكي — تحليل فني واستخراج صفقات</title>
-  <meta name="description" content="موقع مجاني لتحليل السوق واستخراج صفقات تداول من انعكاسات السعر، باستراتيجية انعكاس واضحة ودرجة ثقة وشرح مدعوم بالذكاء الاصطناعي.">
+  <title>محلل انعكاسات الذهب — Exness | تحليل XAUUSD واستخراج صفقات</title>
+  <meta name="description" content="موقع لتحليل الذهب XAUUSD مباشرة من منصة Exness: شارت وأسعار وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
   <meta name="theme-color" content="#070b14">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1526'/%3E%3Cpath d='M46 22a16 16 0 1 0 2 18' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M46 14v10H36' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="assets/css/style.css">
@@ -16,40 +16,45 @@
     <div class="brand">
       <span class="logo" aria-hidden="true">↺</span>
       <div>
-        <h1>محلل الانعكاسات الذكي</h1>
-        <p>استخراج صفقات من انعكاسات السوق · تحليل فني + ذكاء اصطناعي</p>
+        <h1>محلل انعكاسات الذهب — Exness</h1>
+        <p>شارت وأسعار وأخبار الذهب XAUUSD من منصة Exness · استخراج صفقات انعكاس + ذكاء اصطناعي</p>
       </div>
     </div>
     <div class="top-actions">
+      <span id="accountBadge" class="badge hidden">—</span>
       <span id="aiBadge" class="badge">محرك ذكي محلي</span>
-      <button id="btnSettings" class="btn ghost" type="button">إعدادات الذكاء الاصطناعي</button>
+      <button id="btnSettings" class="btn ghost" type="button">الإعدادات</button>
     </div>
   </header>
 
-  <section class="panel settings hidden" id="aiPanel" aria-label="إعدادات الذكاء الاصطناعي">
+  <section class="panel settings hidden" id="aiPanel" aria-label="الإعدادات">
     <div class="settings-head">
-      <h3>إعدادات الذكاء الاصطناعي الخارجي (اختياري)</h3>
+      <h3>الإعدادات</h3>
       <button class="btn ghost small" id="btnCloseAi" type="button">إغلاق</button>
     </div>
     <p class="muted small-text">
-      الشرح المحلي يعمل دائماً وبدون إنترنت. لو عايز تحليلاً أعمق بلغة حرة، أضف مفتاح API خاص بك.
-      المفتاح يُحفظ في متصفحك فقط (localStorage) ولا يُرسل لأي خادم غير مزوّد الذكاء الاصطناعي الذي تختاره.
+      الذكاء الاصطناعي الخارجي اختياري: الشرح المحلي يعمل دائماً وبدون إنترنت. لو عايز تحليلاً أعمق بلغة حرة، أضف مفتاح API خاص بك.
+      المفاتيح تُحفظ في متصفحك فقط (localStorage).
     </p>
     <div class="settings-grid">
       <label class="field">
-        <span>المزوّد</span>
+        <span>عنوان جسر Exness المحلي</span>
+        <input id="bridgeUrl" type="url" placeholder="http://127.0.0.1:8766" autocomplete="off" spellcheck="false" dir="ltr">
+      </label>
+      <label class="field">
+        <span>مزوّد الذكاء الاصطناعي</span>
         <select id="aiProvider">
           <option value="gemini">Google Gemini</option>
           <option value="openai">OpenAI</option>
         </select>
       </label>
       <label class="field">
-        <span>مفتاح API</span>
-        <input id="aiKey" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false">
+        <span>مفتاح API (اختياري)</span>
+        <input id="aiKey" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" dir="ltr">
       </label>
       <label class="field">
         <span>اسم الموديل (اختياري)</span>
-        <input id="aiModel" type="text" placeholder="gemini-2.5-flash" autocomplete="off" spellcheck="false">
+        <input id="aiModel" type="text" placeholder="gemini-2.5-flash" autocomplete="off" spellcheck="false" dir="ltr">
       </label>
       <div class="field field-btn">
         <button id="btnSaveAi" class="btn" type="button">حفظ الإعدادات</button>
@@ -57,24 +62,23 @@
     </div>
   </section>
 
-  <section class="panel controls" aria-label="بيانات السوق">
+  <section class="panel controls" aria-label="بيانات الذهب من Exness">
     <form id="formControls" class="controls-form">
       <label class="field">
-        <span>الرمز</span>
-        <select id="symbol">
-          <option value="BTCUSDT">BTC/USDT — بيتكوين</option>
-          <option value="ETHUSDT">ETH/USDT — إيثريوم</option>
-          <option value="SOLUSDT">SOL/USDT — سولانا</option>
-          <option value="BNBUSDT">BNB/USDT — بي إن بي</option>
-          <option value="XRPUSDT">XRP/USDT — ريبل</option>
-          <option value="DOGEUSDT">DOGE/USDT — دوجكوين</option>
+        <span>رمز الذهب</span>
+        <select id="symbol" data-sig="">
+          <option value="XAUUSDm">XAUUSDm — ذهب / دولار</option>
+          <option value="XAUUSD">XAUUSD — ذهب / دولار</option>
+          <option value="XAUUSDc">XAUUSDc — ذهب / دولار</option>
         </select>
       </label>
       <label class="field">
         <span>الفريم</span>
         <select id="interval">
-          <option value="15m">15 دقيقة</option>
-          <option value="1h" selected>ساعة</option>
+          <option value="5m">5 دقائق</option>
+          <option value="15m" selected>15 دقيقة</option>
+          <option value="30m">30 دقيقة</option>
+          <option value="1h">ساعة</option>
           <option value="4h">4 ساعات</option>
           <option value="1d">يومي</option>
         </select>
@@ -88,10 +92,13 @@
         </select>
       </label>
       <div class="field field-btn">
-        <button id="btnAnalyze" class="btn primary" type="submit">تحليل السوق</button>
+        <button id="btnAnalyze" class="btn primary" type="submit">تحليل الذهب الآن</button>
       </div>
       <div class="field field-btn">
-        <button id="btnPickCsv" class="btn" type="button">رفع ملف CSV</button>
+        <button id="btnRefreshNews" class="btn ghost" type="button">تحديث الأخبار</button>
+      </div>
+      <div class="field field-btn">
+        <button id="btnPickCsv" class="btn ghost" type="button">رفع CSV</button>
         <input id="csvInput" type="file" accept=".csv,.txt,text/csv" class="visually-hidden">
       </div>
       <div class="field field-btn">
@@ -100,16 +107,22 @@
     </form>
     <p id="statusMsg" class="status hidden" role="status"></p>
     <p class="muted small-text">
-      البيانات الحقيقية من Binance (بدون مفتاح). لتحليل الذهب أو الفوركس أو أي سوق آخر: صدّر الشموع من منصتك بصيغة CSV
-      بالأعمدة <code>time, open, high, low, close, volume</code> ثم ارفع الملف.
+      <strong>طريقة التشغيل:</strong> افتح برنامج <strong>MetaTrader 5 EXNESS</strong> وسجّل الدخول، وشغّل الملف
+      <code>exness-bridge/run_bridge.bat</code> على جهازك (مرة واحدة كل جلسة). الجسر يقرأ الشموع والأسعار المباشرة
+      والتقويم الاقتصادي من جهازك، والموقع يعرضها هنا. الموقع للذهب فقط (رموز XAU).
     </p>
   </section>
 
-  <section class="summary-grid" aria-label="ملخص السوق">
+  <section class="summary-grid" aria-label="ملخص الذهب">
     <div class="card sum">
-      <span class="slabel">آخر سعر</span>
+      <span class="slabel">السعر المباشر <i id="liveDot" class="live-dot" title="حالة الاتصال بجسر Exness"></i></span>
       <span class="val" id="sumPrice">—</span>
       <span class="sub" id="sumChange">—</span>
+    </div>
+    <div class="card sum">
+      <span class="slabel">البيع / الشراء (Bid / Ask)</span>
+      <span class="val" id="sumBidAsk">—</span>
+      <span class="sub" id="sumSpread">غير متصل بجسر Exness</span>
     </div>
     <div class="card sum">
       <span class="slabel">الاتجاه العام</span>
@@ -136,11 +149,11 @@
   <section class="main-grid">
     <div class="panel chart-card" id="chartCard">
       <div class="card-head">
-        <h2 id="chartTitle">شارت السعر والإشارات</h2>
+        <h2 id="chartTitle">شارت الذهب والإشارات</h2>
         <span id="sourceBadge" class="badge">—</span>
       </div>
       <div class="chart-wrap">
-        <canvas id="chart" aria-label="رسم الشموع اليابانية وإشارات الانعكاس"></canvas>
+        <canvas id="chart" aria-label="رسم شموع الذهب وإشارات الانعكاس"></canvas>
       </div>
       <div id="chartLegend" class="legend hidden">
         <span class="lg"><i class="dot ema20"></i>EMA 20</span>
@@ -160,6 +173,17 @@
         <p class="muted">اضغط على أي صفقة من الجدول لعرض تفاصيلها وخطة الدخول والشرح.</p>
       </div>
     </aside>
+  </section>
+
+  <section class="panel news-card" id="newsCard" aria-label="أخبار الذهب">
+    <div class="card-head wrap-head">
+      <h2>أخبار وتقويم الذهب (USD) <span id="newsSource" class="badge">—</span></h2>
+      <span class="muted small-text" id="newsUpdated"></span>
+    </div>
+    <p id="newsWarn" class="news-warn hidden" role="alert"></p>
+    <div id="newsList" class="news-list">
+      <p class="empty">شغّل جسر Exness لعرض الأخبار والتقويم الاقتصادي المؤثر على الذهب.</p>
+    </div>
   </section>
 
   <section class="panel table-card" aria-label="الصفقات المستخرجة">
@@ -194,7 +218,7 @@
       <p id="setupsEmpty" class="empty hidden">لا توجد صفقات مطابقة للفلتر الحالي.</p>
     </div>
     <p class="muted small-text">
-      «النتيجة» نتيجة اختبار تاريخي آلي: يُعتبر الهدف الثاني (2R) ربحاً إذا تحقق قبل وقف الخسارة، والوقف خسارة -1R.
+      «النتيجة» نتيجة اختبار تاريخي آلي على الشموع المحمّلة: يُعتبر الهدف الثاني (2R) ربحاً إذا تحقق قبل وقف الخسارة، والوقف خسارة -1R.
       الصفقات المفتوحة هي التي لم تصل لنتيجة خلال آخر 60 شمعة.
     </p>
   </section>
@@ -218,12 +242,13 @@
         <li><strong>RSI (20 نقطة):</strong> تشبع بيعي/شرائي مع بداية ارتداد، أو ديفرجنس سعري مع الزخم.</li>
         <li><strong>ابتعد عن النطاق (12 نقطة):</strong> السعر يلمس حدود بولينجر أو يبتعد عن المتوسط ثم يرتد.</li>
         <li><strong>فلتر الاتجاه (12 نقطة):</strong> نقاط إضافية عندما تكون الإشارة مع الاتجاه العام.</li>
-        <li><strong>تأكيد الحجم (6 نقاط):</strong> حجم أعلى من المتوسط في شمعة الانعكاس.</li>
+        <li><strong>تأكيد الحجم (6 نقاط):</strong> حجم تيكات أعلى من المتوسط في شمعة الانعكاس.</li>
       </ol>
       <div class="strategy-notes">
         <p><strong>الدخول:</strong> عند إغلاق شمعة الانعكاس. <strong>الوقف:</strong> خلف ذيل الاجتياح + مسافة من ATR.</p>
-        <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>التقاط الصفقات:</strong> كل إشارة درجتها 55 فأكثر (تلقائياً)، ولا تتكرر إشارة جديدة خلال 6 شموع.</p>
+        <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>التقاط الصفقات:</strong> كل إشارة درجتها 55 فأكثر، ولا تتكرر إشارة جديدة خلال 6 شموع.</p>
         <p><strong>تصنيف القوة:</strong> 80+ قوية جداً · 68+ قوية · 55+ متوسطة.</p>
+        <p><strong>ملاحظة:</strong> التحليل يستخدم الشموع المقفولة فقط، فلا تتغير الإشارة مع حركة الشمعة الحالية.</p>
       </div>
       <h3 class="zones-title">مناطق الدعم والمقاومة الحالية</h3>
       <div id="zonesList" class="zones-list"></div>
@@ -235,7 +260,7 @@
       <strong>إخلاء مسؤولية:</strong> هذا الموقع أداة تحليل فني وتعليمية آلية. مفيش أي ضمان للربح، والتحليل ليس نصيحة استثمارية.
       السوق فيه مخاطر، والنتائج التاريخية لا تدل على المستقبل. جرّب على حساب تجريبي أولاً ولا تخاطر بأموال لا تتحمل خسارتها.
     </p>
-    <p class="muted small-text">مبني بدون مكتبات خارجية · يعمل بالكامل في متصفحك · بياناتك وملفاتك لا تُرفع لأي خادم.</p>
+    <p class="muted small-text">مبني بدون مكتبات خارجية · بيانات الذهب من منصتك عبر جسر محلي على جهازك · ملفاتك لا تُرفع لأي خادم.</p>
   </footer>
 </div>
 
