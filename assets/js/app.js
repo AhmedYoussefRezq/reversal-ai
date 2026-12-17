@@ -153,7 +153,8 @@
       if (!Array.isArray(data.candles) || data.candles.length < 80) throw new Error('عدد الشموع الراجعة من Exness قليل');
       state.live = true;
       state.tickFailures = 0;
-      state.tick = data.tick && data.tick.bid ? data.tick : state.tick;
+      state.tick = null;
+      state.prevBid = null;
       applyCandles(data.candles, {
         symbol: data.symbol,
         interval: data.timeframe,
@@ -210,11 +211,12 @@
 
   function updateQuote() {
     var t = state.tick;
-    if (t && isFinite(t.bid)) {
-      var digits = t.digits || 2;
+    if (t && isFinite(t.bid) && isFinite(t.ask)) {
+      var digits = isFinite(t.digits) ? t.digits : (t.bid >= 1000 ? 2 : 4);
+      var spread = isFinite(t.spread) ? t.spread : (t.ask - t.bid);
       $('sumBidAsk').textContent = t.bid.toFixed(digits) + ' / ' + t.ask.toFixed(digits);
-      var pts = t.point ? Math.round(t.spread / t.point) : null;
-      $('sumSpread').textContent = 'السبريد ' + t.spread.toFixed(digits) + (pts !== null ? ' (' + pts + ' نقطة)' : '') + ' · ' + fmtClock(t.time);
+      var pts = t.point ? Math.round(spread / t.point) : null;
+      $('sumSpread').textContent = 'السبريد ' + spread.toFixed(digits) + (pts !== null ? ' (' + pts + ' نقطة)' : '') + (t.time ? ' · ' + fmtClock(t.time) : '');
       $('sumPrice').textContent = fmt(t.bid);
       var card = $('sumBidAsk').parentElement;
       if (state.prevBid !== null && t.bid !== state.prevBid) {
@@ -268,7 +270,7 @@
     warnEl.textContent = warn;
     warnEl.classList.toggle('hidden', !warn);
 
-    var shown = items.filter(function (it) { return it.date >= now - 3 * 3600 * 1000; }).slice(0, 40);
+    var shown = items.filter(function (it) { return it.date >= now - 6 * 3600 * 1000; }).slice(0, 40);
     if (!shown.length) {
       $('newsList').innerHTML = '<p class="empty">لا توجد أخبار أمريكية مهمة خلال الفترة القادمة.</p>';
       return;
