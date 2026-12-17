@@ -357,7 +357,8 @@
     var box = setupCanvas(canvas);
     var ctx = box.ctx, w = box.w, h = box.h;
     ctx.clearRect(0, 0, w, h);
-    if (!equity || equity.length < 2) {
+    var hasClosed = equity && equity.some(function (e) { return e.status !== 'open'; });
+    if (!equity || !equity.length || !hasClosed) {
       ctx.fillStyle = C.axis;
       ctx.font = '12px "Segoe UI", Tahoma, sans-serif';
       ctx.textAlign = 'center';
@@ -372,7 +373,7 @@
     if (max === min) { max += 1; min -= 1; }
     var pad = (max - min) * 0.12;
     min -= pad; max += pad;
-    function x(i) { return padL + (i / (equity.length - 1)) * plotW; }
+    function x(i) { return equity.length === 1 ? padL + plotW / 2 : padL + (i / (equity.length - 1)) * plotW; }
     function y(v) { return padT + (max - v) / (max - min) * plotH; }
 
     // خط الصفر
