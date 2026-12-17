@@ -448,6 +448,23 @@ button, input, select { font-family: inherit; font-size: 14px; }
 .news-meta { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
 .news-when { flex: none; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 
+/* ===== عناوين أخبار السوق ===== */
+.headlines { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.headlines h3 { margin-bottom: 8px; }
+.headline-list { display: flex; flex-direction: column; gap: 6px; }
+.headline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(10, 19, 35, 0.55);
+}
+.headline-item a { color: #cfe0ff; text-decoration: none; font-size: 13px; font-weight: 600; }
+.headline-item a:hover { text-decoration: underline; }
+.headline-meta { font-size: 11.5px; color: var(--muted); }
+
 /* ===== جدول الصفقات ===== */
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; }
 .trades { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 13px; }

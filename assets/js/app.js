@@ -1,4 +1,4 @@
-/* واجهة الموقع: اتصال بجسر Exness المحلي (ذهب فقط)، التحليل، الجدول، التفاصيل، الأخبار، الذكاء الاصطناعي */
+/* واجهة الموقع: بيانات الذهب السحابية (تعمل من أي جهاز) + جسر Exness المحلي (اختياري) + التحليل والأخبار والذكاء الاصطناعي */
 (function () {
   'use strict';
 
@@ -6,22 +6,27 @@
   var AI = window.ReversalAI;
   var CFG_KEY = 'reversal-ai-config';
   var BRIDGE_KEY = 'reversal-ai-bridge';
+  var SOURCE_KEY = 'reversal-ai-source';
   var DEFAULT_BRIDGE = 'http://127.0.0.1:8766';
+  var CLOUD_BASE = 'https://biquote.io';
+  var CLOUD_SYMBOL = 'XAUUSD';
   var TF_LABEL = { '5m': '5 دقائق', '15m': '15 دقيقة', '30m': '30 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '1d': 'يومي' };
 
   var state = {
     candles: [],
     analysis: null,
-    meta: { symbol: 'XAUUSDm', interval: '15m', source: 'demo', label: 'بيانات تجريبية · ذهب' },
+    meta: { symbol: 'XAUUSD', interval: '15m', source: 'demo', label: 'ذهب تجريبي · محاكاة' },
     selectedId: null,
     filter: 'all',
     aiCfg: { provider: 'gemini', key: '', model: '' },
     bridge: DEFAULT_BRIDGE,
+    source: 'cloud', // cloud = سحابي (أي جهاز) | local = جسر Exness المحلي
     live: false,
     tick: null,
     prevBid: null,
     tickFailures: 0,
     news: [],
+    headlines: [],
     newsWarn: '',
     newsUpdated: 0
   };
@@ -68,6 +73,11 @@
     return Math.floor(h / 24) + ' يوم' + (h % 24 ? ' و' + (h % 24) + ' ساعة' : '');
   }
 
+  function valText(v) {
+    if (v === null || v === undefined || v === '') return '';
+    return String(v);
+  }
+
   function setStatus(msg, isError) {
     var el = $('statusMsg');
     el.textContent = msg || '';
@@ -77,42 +87,156 @@
 
   function setLiveDot(on) {
     $('liveDot').classList.toggle('live', !!on);
-    $('liveDot').title = on ? 'متصل بجسر Exness — الأسعار مباشرة' : 'غير متصل بجسر Exness';
+    $('liveDot').title = on ? 'متصل بمصدر البيانات — الأسعار مباشرة' : 'غير متصل بمصدر البيانات';
   }
 
-  // ===================== جسر Exness =====================
+  // ===================== طلبات الشبكة =====================
+  function getJson(url, timeoutMs) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 10000);
+    return fetch(url, { signal: ctrl.signal }).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (txt) {
+        var data;
+        try { data = JSON.parse(txt); } catch (e) { throw new Error('رد غير صالح (HTTP ' + r.status + ')'); }
+        if (!r.ok) {
+          var msg = (data && (data.message || data.error)) || ('HTTP ' + r.status);
+          throw new Error(msg);
+        }
+        return data;
+      });
+    }, function (e) {
+      clearTimeout(timer);
+      if (e && e.name === 'AbortError') throw new Error('انتهت مهلة الاتصال');
+      throw new Error('تعذر الاتصال بالإنترنت أو بمصدر البيانات');
+    });
+  }
+
   function bridgeUrl() {
     return String(state.bridge || DEFAULT_BRIDGE).replace(/\/+$/, '');
   }
 
   function bridgeGet(path, timeoutMs) {
-    var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 8000);
-    return fetch(bridgeUrl() + path, { signal: ctrl.signal, cache: 'no-store' }).then(function (r) {
-      clearTimeout(timer);
-      return r.text().then(function (txt) {
-        var data;
-        try { data = JSON.parse(txt); } catch (e) { throw new Error('رد غير صالح من الجسر (HTTP ' + r.status + ')'); }
-        if (!r.ok || data.ok === false) throw new Error(data && data.error ? data.error : ('HTTP ' + r.status));
-        return data;
-      });
+    return getJson(bridgeUrl() + path, timeoutMs || 8000).then(function (data) {
+      if (data && data.ok === false) throw new Error(data.error || 'خطأ من الجسر');
+      return data;
     }, function (e) {
-      clearTimeout(timer);
-      if (e && e.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالجسر');
-      throw new Error('الجسر غير متاح على ' + bridgeUrl());
+      throw new Error(e.message === 'تعذر الاتصال بالإنترنت أو بمصدر البيانات' ? ('الجسر غير متاح على ' + bridgeUrl()) : e.message);
     });
   }
 
+  function cloudGet(path, timeoutMs) {
+    return getJson(CLOUD_BASE + path, timeoutMs || 12000);
+  }
+
+  // ===================== المصدر: سحابي (أي جهاز) =====================
+  function fetchCloudRates(tf, count) {
+    return cloudGet('/api/' + CLOUD_SYMBOL + '/ohlc?interval=' + encodeURIComponent(tf) + '&limit=' + count, 15000).then(function (data) {
+      var bars = data && Array.isArray(data.bars) ? data.bars : [];
+      // الشموع ترجع من الأحدث للأقدم، ونستبعد الشمعة المفتوحة (غير المكتملة)
+      var closed = bars.filter(function (b) { return b && !b.isOpen; }).map(function (b) {
+        return {
+          time: Date.parse(b.openTime),
+          open: +b.open, high: +b.high, low: +b.low, close: +b.close,
+          volume: +(b.tickVolume || 0)
+        };
+      }).filter(function (c) { return isFinite(c.time) && isFinite(c.open) && isFinite(c.high) && isFinite(c.low) && isFinite(c.close); });
+      closed.sort(function (a, b) { return a.time - b.time; });
+      if (closed.length < 80) throw new Error('عدد الشموع الراجعة قليل (' + closed.length + ')');
+      return closed;
+    });
+  }
+
+  function fetchCloudTick() {
+    return cloudGet('/api/' + CLOUD_SYMBOL, 8000).then(function (d) {
+      if (!d || !isFinite(d.bid) || !isFinite(d.ask)) throw new Error('لا يوجد سعر مباشر');
+      return {
+        bid: +d.bid,
+        ask: +d.ask,
+        spread: isFinite(d.spread) ? +d.spread : (+d.ask - +d.bid),
+        digits: 2,
+        point: 0.01,
+        time: Date.parse(d.timestamp) || Date.now(),
+        marketState: d.marketState || 'open',
+        stale: !!d.stale,
+        dayDiffPercent: d.dayDiffPercent
+      };
+    });
+  }
+
+  function fetchCloudCalendar() {
+    return cloudGet('/api/calendar?countries=US&importance=medium&limit=200', 15000).then(function (arr) {
+      if (!Array.isArray(arr)) throw new Error('رد غير صالح من التقويم');
+      return arr.filter(function (ev) {
+        return ev && (ev.currency === 'USD' || ev.countryCode === 'US') && ev.importance !== 'low';
+      }).map(function (ev) {
+        return {
+          title: ev.name || '',
+          country: 'USD',
+          impact: ev.importance === 'high' ? 'High' : 'Medium',
+          date: Date.parse(ev.time),
+          forecast: valText(ev.forecast),
+          previous: valText(ev.previous),
+          actual: valText(ev.actual),
+          timeMode: ev.timeMode || 'exact'
+        };
+      }).filter(function (it) { return isFinite(it.date); });
+    });
+  }
+
+  function fetchCloudHeadlines() {
+    return cloudGet('/api/news/market?symbol=' + CLOUD_SYMBOL + '&maxResults=8', 15000).then(function (arr) {
+      return Array.isArray(arr) ? arr : [];
+    }).catch(function () { return []; });
+  }
+
+  function runCloud() {
+    var tf = $('interval').value;
+    var count = +$('limit').value || 500;
+    setStatus('جارٍ جلب شموع الذهب XAUUSD...');
+    var btn = $('btnAnalyze');
+    btn.disabled = true;
+    fetchCloudRates(tf, count).then(function (candles) {
+      state.live = true;
+      state.tickFailures = 0;
+      state.tick = null;
+      state.prevBid = null;
+      applyCandles(candles, {
+        symbol: CLOUD_SYMBOL,
+        interval: tf,
+        source: 'cloud',
+        label: CLOUD_SYMBOL + ' · ' + (TF_LABEL[tf] || tf) + ' · بيانات سحابية'
+      });
+      startTicker();
+      loadNews();
+      setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز.');
+    }).catch(function (err) {
+      stopTicker();
+      state.live = false;
+      state.tick = null;
+      updateQuote();
+      setStatus('تعذر جلب بيانات الذهب (' + err.message + '). تحقق من الإنترنت ثم اضغط "تحليل الذهب الآن".', true);
+      if (!state.analysis) runDemo();
+    }).then(function () {
+      btn.disabled = false;
+    });
+  }
+
+  // ===================== المصدر: جسر Exness المحلي (اختياري) =====================
   function goldSymbol() {
+    if (state.source === 'cloud') return CLOUD_SYMBOL;
     var sel = $('symbol');
     var sym = sel.value || 'XAUUSDm';
     return /^XAU/i.test(sym) ? sym : 'XAUUSDm';
   }
 
   function loadStatus() {
+    if (state.source !== 'local') {
+      $('accountBadge').classList.add('hidden');
+      return Promise.resolve(null);
+    }
     return bridgeGet('/api/status', 15000).then(function (data) {
       setLiveDot(true);
-      // تحديث قائمة رموز الذهب المتاحة على Exness
       var syms = (data.symbols || []).filter(function (s) { return /^XAU/i.test(s); });
       var sel = $('symbol');
       var sig = syms.join(',');
@@ -142,7 +266,7 @@
     });
   }
 
-  function runLive() {
+  function runLocal() {
     var symbol = goldSymbol();
     var tf = $('interval').value;
     var count = +$('limit').value || 500;
@@ -170,18 +294,23 @@
       state.live = false;
       state.tick = null;
       updateQuote();
-      setStatus('تعذر الاتصال بجسر Exness (' + err.message + '). افتح برنامج MetaTrader 5 EXNESS وسجّل الدخول، وشغّل الملف exness-bridge\\run_bridge.bat على جهازك، ثم اضغط "تحليل الذهب الآن".', true);
+      setStatus('تعذر الاتصال بجسر Exness (' + err.message + '). شغّل جسر Exness على جهازك أو غيّر مصدر البيانات إلى "سحابي" من الإعدادات ليعمل الموقع من أي جهاز.', true);
       if (!state.analysis) runDemo();
     }).then(function () {
       btn.disabled = false;
     });
   }
 
+  function runLive() {
+    if (state.source === 'local') return runLocal();
+    return runCloud();
+  }
+
   // ===================== السعر المباشر =====================
   function startTicker() {
     stopTicker();
     refreshTick();
-    timers.tick = setInterval(refreshTick, 2000);
+    timers.tick = setInterval(refreshTick, state.source === 'local' ? 2000 : 3000);
   }
 
   function stopTicker() {
@@ -190,8 +319,14 @@
 
   function refreshTick() {
     if (!state.live) return;
-    var sym = (state.meta && state.meta.source === 'exness') ? state.meta.symbol : goldSymbol();
-    bridgeGet('/api/tick?symbol=' + encodeURIComponent(sym), 4000).then(function (d) {
+    var req;
+    if (state.meta.source === 'cloud') {
+      req = fetchCloudTick();
+    } else {
+      var sym = (state.meta && state.meta.source === 'exness') ? state.meta.symbol : goldSymbol();
+      req = bridgeGet('/api/tick?symbol=' + encodeURIComponent(sym), 4000);
+    }
+    req.then(function (d) {
       state.tickFailures = 0;
       state.tick = d;
       setLiveDot(true);
@@ -204,7 +339,7 @@
         state.tick = null;
         setLiveDot(false);
         updateQuote();
-        setStatus('انقطع الاتصال بجسر Exness. تأكد إن الجسر مفتوح وإن منصة Exness متصلة، ثم اضغط "تحليل الذهب الآن".', true);
+        setStatus('انقطع الاتصال بمصدر البيانات. تحقق من الإنترنت ثم اضغط "تحليل الذهب الآن".', true);
       }
     });
   }
@@ -212,14 +347,18 @@
   function updateQuote() {
     var t = state.tick;
     if (t && isFinite(t.bid) && isFinite(t.ask)) {
-      var digits = isFinite(t.digits) ? t.digits : (t.bid >= 1000 ? 2 : 4);
+      var digits = isFinite(t.digits) ? t.digits : 2;
       var spread = isFinite(t.spread) ? t.spread : (t.ask - t.bid);
       $('sumBidAsk').textContent = t.bid.toFixed(digits) + ' / ' + t.ask.toFixed(digits);
-      var pts = t.point ? Math.round(spread / t.point) : null;
-      $('sumSpread').textContent = 'السبريد ' + spread.toFixed(digits) + (pts !== null ? ' (' + pts + ' نقطة)' : '') + (t.time ? ' · ' + fmtClock(t.time) : '');
+      if (t.marketState === 'closed') {
+        $('sumSpread').textContent = 'السوق مغلق · آخر سعر ' + fmtClock(t.time);
+      } else {
+        var pts = t.point ? Math.round(spread / t.point) : null;
+        $('sumSpread').textContent = 'السبريد ' + spread.toFixed(digits) + (pts !== null ? ' (' + pts + ' نقطة)' : '') + (t.time ? ' · ' + fmtClock(t.time) : '');
+      }
       $('sumPrice').textContent = fmt(t.bid);
       var card = $('sumBidAsk').parentElement;
-      if (state.prevBid !== null && t.bid !== state.prevBid) {
+      if (state.prevBid !== null && t.bid !== state.prevBid && t.marketState !== 'closed') {
         card.classList.remove('tick-up', 'tick-down');
         void card.offsetWidth;
         card.classList.add(t.bid > state.prevBid ? 'tick-up' : 'tick-down');
@@ -227,36 +366,53 @@
       state.prevBid = t.bid;
     } else {
       $('sumBidAsk').textContent = '—';
-      $('sumSpread').textContent = 'غير متصل بجسر Exness';
+      $('sumSpread').textContent = state.source === 'local' ? 'غير متصل بجسر Exness' : 'غير متصل بمصدر البيانات';
       if (state.analysis && state.analysis.ok) $('sumPrice').textContent = fmt(state.analysis.last.price);
     }
   }
 
   // ===================== الأخبار والتقويم =====================
   function loadNews() {
-    bridgeGet('/api/news?hours=72', 15000).then(function (data) {
-      state.news = Array.isArray(data.items) ? data.items : [];
+    var pCal;
+    if (state.source === 'local') {
+      pCal = bridgeGet('/api/news?hours=72', 15000).then(function (data) {
+        return (data.items || []).map(function (it) {
+          return { title: it.title, country: it.country, impact: it.impact, date: it.date, forecast: it.forecast || '', previous: it.previous || '', actual: '', timeMode: 'exact' };
+        });
+      });
+    } else {
+      pCal = fetchCloudCalendar();
+    }
+    var pHead = state.source === 'local' ? Promise.resolve([]) : fetchCloudHeadlines();
+
+    Promise.all([pCal, pHead]).then(function (res) {
+      state.news = res[0];
+      state.headlines = res[1];
       state.newsUpdated = Date.now();
       renderNews();
       renderDetail();
     }).catch(function (err) {
       state.news = [];
+      state.headlines = [];
       state.newsWarn = '';
       $('newsWarn').classList.add('hidden');
       $('newsSource').textContent = 'غير متاح';
-      $('newsList').innerHTML = '<p class="empty">تعذر تحميل الأخبار: ' + esc(err.message) + '. شغّل جسر Exness وتأكد من اتصالك بالإنترنت.</p>';
+      $('newsList').innerHTML = '<p class="empty">تعذر تحميل الأخبار: ' + esc(err.message) + '.</p>';
+      renderHeadlines();
     });
   }
 
   function renderNews() {
     var now = Date.now();
     var items = state.news.slice().sort(function (a, b) { return a.date - b.date; });
-    $('newsSource').textContent = 'تقويم USD · مؤثر على الذهب';
+    $('newsSource').textContent = state.source === 'local' ? 'تقويم USD · مؤثر على الذهب' : 'تقويم USD · Biquote';
     $('newsUpdated').textContent = state.newsUpdated ? 'آخر تحديث ' + fmtClock(state.newsUpdated) : '';
 
     // تحذير من خبر قوي قريب
     var warn = '';
-    var soon = items.filter(function (it) { return it.impact === 'High' && it.date >= now - 10 * 60000 && it.date <= now + 90 * 60000; });
+    var soon = items.filter(function (it) {
+      return it.impact === 'High' && it.timeMode === 'exact' && it.date >= now - 10 * 60000 && it.date <= now + 90 * 60000;
+    });
     if (soon.length) {
       var w = soon[0];
       if (w.date <= now) {
@@ -270,18 +426,21 @@
     warnEl.textContent = warn;
     warnEl.classList.toggle('hidden', !warn);
 
-    var shown = items.filter(function (it) { return it.date >= now - 6 * 3600 * 1000; }).slice(0, 40);
+    var shown = items.filter(function (it) { return it.date >= now - 6 * 3600 * 1000 && it.date <= now + 72 * 3600 * 1000; }).slice(0, 40);
     if (!shown.length) {
       $('newsList').innerHTML = '<p class="empty">لا توجد أخبار أمريكية مهمة خلال الفترة القادمة.</p>';
+      renderHeadlines();
       return;
     }
     $('newsList').innerHTML = shown.map(function (it) {
       var impactCls = it.impact === 'High' ? 'high' : 'med';
       var impactTxt = it.impact === 'High' ? 'عالي' : 'متوسط';
+      var exact = it.timeMode === 'exact';
       var isToday = new Date(it.date).toDateString() === new Date(now).toDateString();
-      var when = (isToday ? 'اليوم ' : fmtDate(it.date) + ' ') + fmtClock(it.date);
-      var stateTxt = it.date <= now ? 'صدر منذ ' + fmtDuration(now - it.date) : 'بعد ' + fmtDuration(it.date - now);
+      var when = exact ? ((isToday ? 'اليوم ' : fmtDate(it.date) + ' ') + fmtClock(it.date)) : (fmtDate(it.date) + ' (طول اليوم)');
+      var stateTxt = exact ? (it.date <= now ? 'صدر منذ ' + fmtDuration(now - it.date) : 'بعد ' + fmtDuration(it.date - now)) : '';
       var vals = [];
+      if (it.actual) vals.push('الفعلي: ' + it.actual);
       if (it.forecast) vals.push('المتوقع: ' + it.forecast);
       if (it.previous) vals.push('السابق: ' + it.previous);
       return '<div class="news-item ' + (it.date <= now ? 'past' : '') + '">' +
@@ -289,6 +448,28 @@
         '<div class="news-main"><div class="news-title">' + esc(it.title) + '</div>' +
         '<div class="news-meta">' + when + (vals.length ? ' · ' + esc(vals.join(' · ')) : '') + '</div></div>' +
         '<span class="news-when">' + stateTxt + '</span>' +
+        '</div>';
+    }).join('');
+    renderHeadlines();
+  }
+
+  function renderHeadlines() {
+    var wrap = $('headlinesWrap');
+    var list = $('headlinesList');
+    if (!wrap || !list) return;
+    var items = state.headlines || [];
+    if (!items.length) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    list.innerHTML = items.map(function (h) {
+      var url = /^https?:\/\//i.test(h.url || '') ? h.url : '#';
+      var pub = h.publisher ? esc(h.publisher) : '';
+      var dt = h.publishedDate ? fmtDate(Date.parse(h.publishedDate)) + ' ' + fmtClock(Date.parse(h.publishedDate)) : '';
+      return '<div class="headline-item">' +
+        '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(h.title || '') + '</a>' +
+        '<span class="headline-meta">' + pub + (pub && dt ? ' · ' : '') + dt + '</span>' +
         '</div>';
     }).join('');
   }
@@ -546,12 +727,35 @@
     syncAiUi();
   }
 
-  function loadBridgeCfg() {
+  function loadSourceCfg() {
     try {
       var b = localStorage.getItem(BRIDGE_KEY);
       if (b && /^https?:\/\//i.test(b)) state.bridge = b;
+      var s = localStorage.getItem(SOURCE_KEY);
+      if (s === 'local' || s === 'cloud') state.source = s;
     } catch (e) { /* تجاهل */ }
     $('bridgeUrl').value = state.bridge;
+    $('dataSource').value = state.source;
+    applySourceUi();
+  }
+
+  function applySourceUi() {
+    var sel = $('symbol');
+    if (state.source === 'cloud') {
+      if (sel.getAttribute('data-sig') !== 'cloud') {
+        sel.innerHTML = '<option value="XAUUSD">XAUUSD — ذهب / دولار</option>';
+        sel.value = 'XAUUSD';
+        sel.setAttribute('data-sig', 'cloud');
+      }
+      sel.disabled = true;
+      $('accountBadge').classList.add('hidden');
+    } else {
+      sel.disabled = false;
+      if (sel.getAttribute('data-sig') === 'cloud') {
+        sel.setAttribute('data-sig', '');
+        sel.innerHTML = '<option value="XAUUSDm">XAUUSDm — ذهب / دولار</option><option value="XAUUSD">XAUUSD — ذهب / دولار</option>';
+      }
+    }
   }
 
   function syncAiUi() {
@@ -587,11 +791,30 @@
       state.bridge = url;
       try { localStorage.setItem(BRIDGE_KEY, url); } catch (e) { /* تجاهل */ }
     }
+    var newSource = $('dataSource').value === 'local' ? 'local' : 'cloud';
+    var sourceChanged = newSource !== state.source;
+    state.source = newSource;
+    try { localStorage.setItem(SOURCE_KEY, state.source); } catch (e) { /* تجاهل */ }
     try { localStorage.setItem(CFG_KEY, JSON.stringify(state.aiCfg)); } catch (e) { /* تجاهل */ }
     syncAiUi();
+    applySourceUi();
     $('aiPanel').classList.add('hidden');
     setStatus('تم حفظ الإعدادات في متصفحك فقط.');
     renderDetail();
+    if (sourceChanged) {
+      stopTicker();
+      state.live = false;
+      state.tick = null;
+      updateQuote();
+      if (state.source === 'cloud') {
+        runLive();
+      } else {
+        loadStatus().then(function (d) {
+          if (d) runLive();
+          else setStatus('جسر Exness غير متصل. شغّل exness-bridge/run_bridge.bat على جهازك ثم اضغط "تحليل الذهب الآن".', true);
+        });
+      }
+    }
   }
 
   // ===================== رفع CSV =====================
@@ -697,10 +920,9 @@
   function bind() {
     $('formControls').addEventListener('submit', function (e) { e.preventDefault(); runLive(); });
 
-    // تغيير الرمز أو الفريم أو عدد الشموع يعيد التحليل مباشرة من Exness
     ['symbol', 'interval', 'limit'].forEach(function (id) {
       $(id).addEventListener('change', function () {
-        if (state.meta.source === 'exness' || state.live) runLive();
+        if (state.meta.source === 'cloud' || state.meta.source === 'exness' || state.live) runLive();
       });
     });
 
@@ -711,7 +933,7 @@
       updateQuote();
       setLiveDot(false);
       runDemo();
-      setStatus('بيانات تجريبية للذهب (محاكاة عشوائية) لعرض طريقة عمل الموقع. اضغط "تحليل الذهب الآن" لتشغيل بيانات Exness الحقيقية.');
+      setStatus('بيانات تجريبية للذهب (محاكاة عشوائية) لعرض طريقة عمل الموقع. اضغط "تحليل الذهب الآن" لتحليل بيانات الذهب الحقيقية.');
     });
 
     $('btnRefreshNews').addEventListener('click', function () {
@@ -758,26 +980,36 @@
     });
   }
 
+  function startStatusPolling() {
+    if (timers.status) return;
+    timers.status = setInterval(function () {
+      loadStatus().then(function (d) {
+        if (d) {
+          clearInterval(timers.status);
+          timers.status = null;
+          runLive();
+        }
+      });
+    }, 15000);
+  }
+
   function boot() {
     loadAiCfg();
-    loadBridgeCfg();
+    loadSourceCfg();
     bind();
     runDemo();
-    loadStatus().then(function (data) {
-      if (data) {
-        runLive();
-      } else {
-        setStatus('جسر Exness غير متصل. افتح برنامج MetaTrader 5 EXNESS وسجّل الدخول، وشغّل الملف exness-bridge\\run_bridge.bat على جهازك، ثم اضغط "تحليل الذهب الآن". حالياً الموقع يعرض بيانات تجريبية للذهب.', true);
-      }
-      // إعادة فحص الاتصال كل 15 ثانية لحد ما الجسر يشتغل
-      if (!data) {
-        timers.status = setInterval(function () {
-          loadStatus().then(function (d) {
-            if (d) { clearInterval(timers.status); timers.status = null; runLive(); }
-          });
-        }, 15000);
-      }
-    });
+    if (state.source === 'cloud') {
+      runLive();
+    } else {
+      loadStatus().then(function (data) {
+        if (data) {
+          runLive();
+        } else {
+          setStatus('جسر Exness غير متصل. شغّل exness-bridge/run_bridge.bat على جهازك ثم اضغط "تحليل الذهب الآن"، أو غيّر مصدر البيانات إلى "سحابي" من الإعدادات ليعمل الموقع من أي جهاز.', true);
+          startStatusPolling();
+        }
+      });
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

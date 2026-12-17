@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>محلل انعكاسات الذهب — Exness | تحليل XAUUSD واستخراج صفقات</title>
-  <meta name="description" content="موقع لتحليل الذهب XAUUSD مباشرة من منصة Exness: شارت وأسعار وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
+  <title>محلل انعكاسات الذهب | تحليل XAUUSD واستخراج صفقات</title>
+  <meta name="description" content="موقع لتحليل الذهب XAUUSD من الموبايل أو الكمبيوتر بدون أي برامج: شارت وأسعار مباشرة وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
   <meta name="theme-color" content="#070b14">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1526'/%3E%3Cpath d='M46 22a16 16 0 1 0 2 18' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M46 14v10H36' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/css/style.css?v=2">
+  <link rel="stylesheet" href="assets/css/style.css?v=3">
 </head>
 <body>
 <div class="app">
@@ -16,8 +16,8 @@
     <div class="brand">
       <span class="logo" aria-hidden="true">↺</span>
       <div>
-        <h1>محلل انعكاسات الذهب — Exness</h1>
-        <p>شارت وأسعار وأخبار الذهب XAUUSD من منصة Exness · استخراج صفقات انعكاس + ذكاء اصطناعي</p>
+        <h1>محلل انعكاسات الذهب</h1>
+        <p>شارت وأسعار وأخبار الذهب XAUUSD · يعمل من الموبايل والكمبيوتر بدون أي برامج · استخراج صفقات انعكاس + ذكاء اصطناعي</p>
       </div>
     </div>
     <div class="top-actions">
@@ -38,7 +38,14 @@
     </p>
     <div class="settings-grid">
       <label class="field">
-        <span>عنوان جسر Exness المحلي</span>
+        <span>مصدر بيانات الذهب</span>
+        <select id="dataSource">
+          <option value="cloud">سحابي — يعمل من أي جهاز (XAUUSD)</option>
+          <option value="local">جسر Exness المحلي (جهازك فقط)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>عنوان الجسر المحلي (للمصدر المحلي فقط)</span>
         <input id="bridgeUrl" type="url" placeholder="http://127.0.0.1:8766" autocomplete="off" spellcheck="false" dir="ltr">
       </label>
       <label class="field">
@@ -62,14 +69,12 @@
     </div>
   </section>
 
-  <section class="panel controls" aria-label="بيانات الذهب من Exness">
+  <section class="panel controls" aria-label="بيانات الذهب">
     <form id="formControls" class="controls-form">
       <label class="field">
         <span>رمز الذهب</span>
-        <select id="symbol" data-sig="">
-          <option value="XAUUSDm">XAUUSDm — ذهب / دولار</option>
+        <select id="symbol" data-sig="cloud" disabled>
           <option value="XAUUSD">XAUUSD — ذهب / دولار</option>
-          <option value="XAUUSDc">XAUUSDc — ذهب / دولار</option>
         </select>
       </label>
       <label class="field">
@@ -107,9 +112,9 @@
     </form>
     <p id="statusMsg" class="status hidden" role="status"></p>
     <p class="muted small-text">
-      <strong>طريقة التشغيل:</strong> افتح برنامج <strong>MetaTrader 5 EXNESS</strong> وسجّل الدخول، وشغّل الملف
-      <code>exness-bridge/run_bridge.bat</code> على جهازك (مرة واحدة كل جلسة). الجسر يقرأ الشموع والأسعار المباشرة
-      والتقويم الاقتصادي من جهازك، والموقع يعرضها هنا. الموقع للذهب فقط (رموز XAU).
+      <strong>يعمل من أي جهاز:</strong> افتح الموقع من الموبايل أو الكمبيوتر مباشرة — مفيش أي برنامج تحتاج تشغّله.
+      بيانات الذهب XAUUSD (شموع مقفولة، سعر مباشر، تقويم اقتصادي) بتيجي من مزود سحابي مجاني (Biquote).
+      لو عايز بيانات حسابك على Exness، اختار «جسر Exness المحلي» من الإعدادات.
     </p>
   </section>
 
@@ -182,7 +187,11 @@
     </div>
     <p id="newsWarn" class="news-warn hidden" role="alert"></p>
     <div id="newsList" class="news-list">
-      <p class="empty">شغّل جسر Exness لعرض الأخبار والتقويم الاقتصادي المؤثر على الذهب.</p>
+      <p class="empty">جارٍ تحميل الأخبار والتقويم الاقتصادي المؤثر على الذهب...</p>
+    </div>
+    <div id="headlinesWrap" class="headlines hidden">
+      <h3>عناوين أخبار السوق</h3>
+      <div id="headlinesList" class="headline-list"></div>
     </div>
   </section>
 
@@ -260,13 +269,13 @@
       <strong>إخلاء مسؤولية:</strong> هذا الموقع أداة تحليل فني وتعليمية آلية. مفيش أي ضمان للربح، والتحليل ليس نصيحة استثمارية.
       السوق فيه مخاطر، والنتائج التاريخية لا تدل على المستقبل. جرّب على حساب تجريبي أولاً ولا تخاطر بأموال لا تتحمل خسارتها.
     </p>
-    <p class="muted small-text">مبني بدون مكتبات خارجية · بيانات الذهب من منصتك عبر جسر محلي على جهازك · ملفاتك لا تُرفع لأي خادم.</p>
+    <p class="muted small-text">مبني بدون مكتبات خارجية · يعمل من أي جهاز (موبايل أو كمبيوتر) · بيانات الذهب من مزود سحابي مجاني · ملفاتك لا تُرفع لأي خادم.</p>
   </footer>
 </div>
 
-<script src="assets/js/engine.js?v=2"></script>
-<script src="assets/js/chart.js?v=2"></script>
-<script src="assets/js/ai.js?v=2"></script>
-<script src="assets/js/app.js?v=3"></script>
+<script src="assets/js/engine.js?v=3"></script>
+<script src="assets/js/chart.js?v=3"></script>
+<script src="assets/js/ai.js?v=3"></script>
+<script src="assets/js/app.js?v=4"></script>
 </body>
 </html>
