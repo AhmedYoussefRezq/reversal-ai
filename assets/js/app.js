@@ -692,7 +692,7 @@
   }
 
   function strategyOptions(meta) {
-    var o = { lookbackBars: 1500, zoneLookback: 240, minScore: 45, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.04, cooldown: 3 };
+    var o = { lookbackBars: 1500, zoneLookback: 240, minScore: 50, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: true, allowCounter: true, minAtrPct: 0.05 };
     if (meta && isIntradayInterval(meta.interval)) { o.sessionStart = 12; o.sessionEnd = 20; }
     var h = 60;
     if (meta && (meta.interval === '5m' || meta.interval === '15m')) h = 20;
