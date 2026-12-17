@@ -280,17 +280,18 @@
         this.viewEnd = n - 1;
       }
     }
-    if (this.follow) this.viewEnd = n - 1 + Math.max(0, Math.round(count * 0.06));
-    var end = Math.floor(this._clampEnd(this.viewEnd, count, n));
-    var start = Math.max(0, end - count + 1);
-    end = Math.min(end, start + count - 1);
+    if (this.follow) this.viewEnd = n - 1 + Math.max(0, count * 0.06);
+    // إحداثيات كسرية للسحب السلس (من غير قفز شمعة بشمعة)
+    var endF = this._clampEnd(this.viewEnd, count, n);
+    var startF = Math.max(0, endF - count + 1);
+    if (endF - startF + 1 < count) endF = startF + count - 1;
+    var start = Math.floor(startF);
+    var last = Math.min(Math.floor(endF), n - 1);
 
     var padL = 8, padR = w < 420 ? 62 : 78, padT = 16, padB = 26;
     var plotL = padL, plotT = padT;
     var plotW = w - padL - padR, plotH = h - padT - padB;
-    count = end - start + 1;
-    var last = Math.min(end, n - 1);
-    this._geom = { plotL: plotL, plotT: plotT, plotW: plotW, plotH: plotH, start: start, end: end, count: count, n: n, w: w };
+    this._geom = { plotL: plotL, plotT: plotT, plotW: plotW, plotH: plotH, start: startF, end: endF, count: count, n: n, w: w };
 
     // حدود السعر (من الشموع الظاهرة فقط)
     var pMin = Infinity, pMax = -Infinity;
@@ -299,11 +300,11 @@
       if (candles[i].high > pMax) pMax = candles[i].high;
       [a.ema20[i], a.ema50[i]].forEach(function (v) { if (v !== null && isFinite(v)) { if (v < pMin) pMin = v; if (v > pMax) pMax = v; } });
     }
-    if (this.live && isFinite(this.live.price) && end >= n - 1) {
+    if (this.live && isFinite(this.live.price) && endF >= n - 1) {
       if (this.live.price < pMin) pMin = this.live.price;
       if (this.live.price > pMax) pMax = this.live.price;
     }
-    if (focus && focus.index >= start && focus.index <= end + 25) {
+    if (focus && focus.index >= start && focus.index <= endF + 25) {
       [focus.entry, focus.stop, focus.tp2].forEach(function (v) {
         if (isFinite(v)) { if (v < pMin) pMin = v; if (v > pMax) pMax = v; }
       });
@@ -312,7 +313,7 @@
     var padP = (pMax - pMin) * 0.06;
     pMin -= padP; pMax += padP;
 
-    function x(idx) { return plotL + ((idx - start) + 0.5) * (plotW / count); }
+    function x(idx) { return plotL + ((idx - startF) + 0.5) * (plotW / count); }
     function y(p) { return plotT + (pMax - p) / (pMax - pMin) * plotH; }
 
     // شبكة أفقية وأسعار
@@ -357,21 +358,34 @@
       ctx.setLineDash([]);
     });
 
-    // متوسطات
+    // متوسطات بمنحنى ناعم (Quadratic بدل خطوط مستقيمة)
+    function strokeCurve(pts) {
+      if (pts.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (var q = 1; q < pts.length - 1; q++) {
+        var mx = (pts[q][0] + pts[q + 1][0]) / 2;
+        var my = (pts[q][1] + pts[q + 1][1]) / 2;
+        ctx.quadraticCurveTo(pts[q][0], pts[q][1], mx, my);
+      }
+      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+      ctx.stroke();
+    }
     function drawLine(arr, color, width) {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
-      ctx.beginPath();
-      var started = false;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      var seg = [];
       for (var k = start; k <= last; k++) {
         var v = arr[k];
-        if (v === null || !isFinite(v)) { started = false; continue; }
-        if (!started) { ctx.moveTo(x(k), y(v)); started = true; } else ctx.lineTo(x(k), y(v));
+        if (v === null || !isFinite(v)) { if (seg.length) { strokeCurve(seg); seg = []; } continue; }
+        seg.push([x(k), y(v)]);
       }
-      ctx.stroke();
+      if (seg.length) strokeCurve(seg);
     }
-    drawLine(a.ema50, C.ema50, 1.4);
-    drawLine(a.ema20, C.ema20, 1.4);
+    drawLine(a.ema50, C.ema50, 1.5);
+    drawLine(a.ema20, C.ema20, 1.5);
 
     // شموع
     var cw = Math.max(2, Math.min(14, (plotW / count) * 0.62));

@@ -42,7 +42,7 @@ function horizonFor(tf) {
 }
 
 function strategyOptions(tf) {
-  var o = { lookbackBars: 1500, zoneLookback: 240, atrStopMult: 0.4, minRiskAtr: 0.3, maxRiskAtr: 1.5, minScore: 50, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: true, allowCounter: true, minAtrPct: 0.05 };
+  var o = { lookbackBars: 1500, zoneLookback: 240, atrStopMult: 0.4, minRiskAtr: 0.3, maxRiskAtr: 1.5, minScore: 40, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
   if (isIntraday(tf)) { o.sessionStart = 12; o.sessionEnd = 20; }
   o.horizon = horizonFor(tf);
   return o;

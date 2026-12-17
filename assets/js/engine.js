@@ -8,7 +8,7 @@
   var DEFAULTS = {
     swingStrength: 2,
     lookbackBars: 500,
-    minScore: 62,
+    minScore: 45,
     cooldown: 6,
     horizon: 60,
     targetR: 2,
@@ -16,7 +16,7 @@
     allowCounter: true,
     trendMode: 'skipAgainst',
     requireRsi: false,
-    strongClose: true,
+    strongClose: false,
     sessionStart: null,
     sessionEnd: null,
     exitMode: 'fixed',
@@ -416,8 +416,8 @@
     function evaluateSide(side) {
       var isBuy = side === 'buy';
       if (opts.strongClose) {
-        if (isBuy && (c.close - c.low) / range < 0.6) return null;
-        if (!isBuy && (c.high - c.close) / range < 0.6) return null;
+        if (isBuy && (c.close - c.low) / range < 0.5) return null;
+        if (!isBuy && (c.high - c.close) / range < 0.5) return null;
       }
       var factors = [];
       var score = 0;
@@ -456,8 +456,8 @@
 
       // 2) شمعة رفض (ذيل طويل)
       var rejection = isBuy
-        ? (lowerWick / range >= 0.5 && (c.close - c.low) / range >= 0.6)
-        : (upperWick / range >= 0.5 && (c.high - c.close) / range >= 0.6);
+        ? (lowerWick / range >= 0.4 && (c.close - c.low) / range >= 0.5)
+        : (upperWick / range >= 0.4 && (c.high - c.close) / range >= 0.5);
       if (rejection) {
         score += 15;
         factors.push({ key: 'rejection', weight: 15, hit: true, detail: isBuy ? 'شمعة رفض بذيل سفلي طويل (رفض للأسعار المنخفضة)' : 'شمعة رفض بذيل علوي طويل (رفض للأسعار المرتفعة)' });
@@ -467,9 +467,9 @@
 
       // 3) ابتلاع / زخم عكسي
       var engulf = isBuy
-        ? (bull && body / range >= 0.5 && prev.close < prev.open && c.close >= prev.open && c.open <= prev.close)
-        : (bear && body / range >= 0.5 && prev.close > prev.open && c.close <= prev.open && c.open >= prev.close);
-      var impulse = !engulf && (isBuy ? (bull && body / range >= 0.6 && c.close > prev.high) : (bear && body / range >= 0.6 && c.close < prev.low));
+        ? (bull && body / range >= 0.4 && prev.close < prev.open && c.close >= prev.open && c.open <= prev.close)
+        : (bear && body / range >= 0.4 && prev.close > prev.open && c.close <= prev.open && c.open >= prev.close);
+      var impulse = !engulf && (isBuy ? (bull && body / range >= 0.5 && c.close > prev.high) : (bear && body / range >= 0.5 && c.close < prev.low));
       if (engulf || impulse) {
         score += 12;
         factors.push({ key: 'engulf', weight: 12, hit: true, detail: engulf ? (isBuy ? 'شمعة ابتلاع شرائية قوية' : 'شمعة ابتلاع بيعية قوية') : (isBuy ? 'شمعة اندفاع صاعدة أغلقت فوق قمة السابقة' : 'شمعة اندفاع هابطة أغلقت تحت قاع السابقة') });
@@ -479,15 +479,15 @@
 
       // 4) مؤشر RSI: تشبع أو ديفرجنس
       var rNow = rsi14[i], rPrev = rsi14[i - 1];
-      var oversold = isBuy ? (rNow <= 38 && rNow > rPrev) : (rNow >= 62 && rNow < rPrev);
+      var oversold = isBuy ? (rNow <= 42 && rNow >= rPrev - 1) : (rNow >= 58 && rNow <= rPrev + 1);
       var diverg = false;
       if (isBuy && rLows.length) {
         var lastL = rLows[rLows.length - 1];
-        if (c.low < lastL.price && rsi14[lastL.index] !== null && rNow > rsi14[lastL.index] + 2) diverg = true;
+        if (c.low < lastL.price && rsi14[lastL.index] !== null && rNow > rsi14[lastL.index] + 1) diverg = true;
       }
       if (!isBuy && rHighs.length) {
         var lastH = rHighs[rHighs.length - 1];
-        if (c.high > lastH.price && rsi14[lastH.index] !== null && rNow < rsi14[lastH.index] - 2) diverg = true;
+        if (c.high > lastH.price && rsi14[lastH.index] !== null && rNow < rsi14[lastH.index] - 1) diverg = true;
       }
       var rsiHit = !!(oversold || diverg);
       if (!rsiHit && opts.requireRsi) return null;
@@ -509,7 +509,7 @@
       if (!isBuy && bbUpper[i] !== null) bbHit = c.high >= bbUpper[i] && c.close < bbUpper[i];
       if (!bbHit) {
         var stretch = isBuy ? (ema20[i] - c.low) / A : (c.high - ema20[i]) / A;
-        bbHit = stretch >= 2.2;
+        bbHit = stretch >= 1.8;
       }
       if (bbHit) {
         score += 12;
@@ -540,15 +540,15 @@
       }
 
       // 7) تأكيد الحجم
-      if (volSma[i] && vols[i] > 1.25 * volSma[i]) {
+      if (volSma[i] && vols[i] > 1.1 * volSma[i]) {
         score += 6;
         factors.push({ key: 'volume', weight: 6, hit: true, detail: 'حجم تداول أعلى من المتوسط بنسبة ' + Math.round((vols[i] / volSma[i] - 1) * 100) + '%' });
       } else {
         factors.push({ key: 'volume', weight: 6, hit: false, detail: 'لا يوجد تأكيد واضح من الحجم' });
       }
 
-      // شرط أساسي: لازم يوجد محفز انعكاس فعلي
-      var trigger = !!(level || rejection || engulf || impulse || (bbHit && (oversold || diverg)));
+      // شرط أساسي: يكفي أي محفز انعكاس (اجتياح/رفض/ابتلاع/اندفاع/بعّد عن النطاق/RSI)
+      var trigger = !!(level || rejection || engulf || impulse || bbHit || rsiHit);
       if (!trigger) return null;
 
       return { side: side, score: score, factors: factors, sweepPrice: sweepPrice };
