@@ -373,6 +373,34 @@ button, input, select { font-family: inherit; font-size: 14px; }
 .actions-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 #aiExplainBtn { flex: none; }
 
+/* ===== ملء شاشة الشارت ===== */
+.chart-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chart-card.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  border: none;
+  padding: 10px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+.chart-card.is-fullscreen .chart-wrap {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+.chart-card.is-fullscreen .live-read { display: none; }
+.chart-card.is-fullscreen .legend { margin-top: 8px; }
+body.chart-fullscreen-on { overflow: hidden; }
+
 /* ===== حالة الاتصال والسعر المباشر ===== */
 .live-dot {
   display: inline-block;

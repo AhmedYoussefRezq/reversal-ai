@@ -1088,6 +1088,35 @@
     reader.readAsText(file);
   }
 
+  // ===================== ملء شاشة الشارت =====================
+  function isChartFullscreen() {
+    var card = $('chartCard');
+    return !!(card && card.classList.contains('is-fullscreen'));
+  }
+
+  function setChartFullscreen(on) {
+    var card = $('chartCard');
+    if (!card) return;
+    card.classList.toggle('is-fullscreen', on);
+    document.body.classList.toggle('chart-fullscreen-on', on);
+    $('btnFullscreen').textContent = on ? '✕ إنهاء ملء الشاشة' : '⛶ ملء الشاشة';
+    if (on) {
+      if (card.requestFullscreen && !document.fullscreenElement) {
+        try {
+          var p = card.requestFullscreen();
+          if (p && p.catch) p.catch(function () { /* نكتفي بالوضع الممتد */ });
+        } catch (e) { /* نكتفي بالوضع الممتد */ }
+      }
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      try {
+        var q = document.exitFullscreen();
+        if (q && q.catch) q.catch(function () {});
+      } catch (e) { /* تجاهل */ }
+    }
+    if (chart) chart.schedule();
+    setTimeout(function () { if (chart) chart.schedule(); }, 150);
+  }
+
   // ===================== ربط الأحداث =====================
   function selectSetup(id) {
     state.selectedId = id;
@@ -1137,6 +1166,16 @@
       state.auto = !state.auto;
       updateLiveBar();
       if (state.auto) refreshAnalysisNow();
+    });
+
+    $('btnFullscreen').addEventListener('click', function () {
+      setChartFullscreen(!isChartFullscreen());
+    });
+    document.addEventListener('fullscreenchange', function () {
+      if (!document.fullscreenElement && isChartFullscreen()) setChartFullscreen(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && isChartFullscreen() && !document.fullscreenElement) setChartFullscreen(false);
     });
 
     $('liveAlert').addEventListener('click', function (e) {
