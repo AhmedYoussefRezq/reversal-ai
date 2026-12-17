@@ -226,7 +226,10 @@
     <div class="panel chat-card" id="chatCard" aria-label="مساعد الذكاء الاصطناعي">
       <div class="card-head">
         <h2>مساعد الذكاء الاصطناعي</h2>
-        <span id="chatModeBadge" class="badge">محلي</span>
+        <div class="chart-actions">
+          <span id="chatModeBadge" class="badge">محلي</span>
+          <button id="btnClearChat" class="btn small ghost" type="button">🧹 تنظيف الشات</button>
+        </div>
       </div>
       <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
       <div class="chat-chips" id="chatChips">
@@ -386,6 +389,6 @@
 <script src="assets/js/engine.js?v=6"></script>
   <script src="assets/js/chart.js?v=14"></script>
   <script src="assets/js/ai.js?v=15"></script>
-  <script src="assets/js/app.js?v=28"></script>
+  <script src="assets/js/app.js?v=29"></script>
 </body>
 </html>

@@ -1886,6 +1886,13 @@
     }
   }
 
+  function clearChat() {
+    chatState.history = [];
+    try { localStorage.removeItem(CHAT_KEY); } catch (e) { /* تجاهل */ }
+    $('chatMessages').innerHTML = '';
+    chatPush('assistant', 'أهلاً 👋 أنا مساعدك للذهب. اضغط أحد الأزرار السريعة أو اسألني عن السوق أو عن أي صفقة.');
+  }
+
   // ===================== ربط الأحداث =====================
   function selectSetup(id) {
     state.selectedId = id;
@@ -1936,6 +1943,7 @@
       if (!s) { sendChat('اقرأ السوق الآن'); return; }
       sendChat('حلل الصفقة ' + (s.side === 'buy' ? 'الشراء' : 'البيع') + ' عند ' + fmt(s.entry));
     });
+    if ($('btnClearChat')) $('btnClearChat').addEventListener('click', clearChat);
     if ($('btnDailyBrief')) $('btnDailyBrief').addEventListener('click', function () { sendChat('لخص يومي'); });
     if ($('btnBacktestAi')) $('btnBacktestAi').addEventListener('click', function () { sendChat('اقترح تحسينات'); });
     if ($('btnSumNews')) $('btnSumNews').addEventListener('click', function () { sendChat('لخص الأخبار'); });
