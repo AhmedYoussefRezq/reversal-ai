@@ -152,7 +152,9 @@
         if (ids.length < 2) return;
         var p1 = self.ptr[ids[0]], p2 = self.ptr[ids[1]];
         var dist = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1;
-        self._zoomTo(self.pinch.zoom * (dist / self.pinch.dist), self.pinch.midX, self.pinch.viewEnd);
+        var pr = el.getBoundingClientRect();
+        var midX = (p1.x + p2.x) / 2;
+        self._zoomTo(self.pinch.zoom * (dist / self.pinch.dist), midX - pr.left, self.pinch.viewEnd);
         e.preventDefault();
         return;
       }
