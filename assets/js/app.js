@@ -1288,12 +1288,34 @@
 
   function sendTelegram(text) {
     var n = state.notify || {};
-    if (!n.tgToken || !n.tgChat) return;
-    fetch('https://api.telegram.org/bot' + encodeURIComponent(n.tgToken) + '/sendMessage', {
+    if (!n.tgToken || !n.tgChat) return Promise.resolve(false);
+    return fetch('https://api.telegram.org/bot' + encodeURIComponent(n.tgToken) + '/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: n.tgChat, text: text })
-    }).catch(function () { /* تجاهل */ });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return !!(r.ok && j && j.ok); });
+    }).catch(function () { return false; });
+  }
+
+  function testTelegramSend() {
+    var msg = $('tgTestMsg');
+    var token = ($('tgToken').value || '').trim();
+    var chat = ($('tgChat').value || '').trim();
+    if (!token || !chat) {
+      if (msg) { msg.textContent = 'اكتب التوكن ورقم الشات الأول.'; msg.className = 'error small-text'; }
+      return;
+    }
+    state.notify.tgToken = token;
+    state.notify.tgChat = chat;
+    try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(state.notify)); } catch (e) { /* تجاهل */ }
+    if (msg) { msg.textContent = 'جارٍ الإرسال...'; msg.className = 'muted small-text'; }
+    sendTelegram('✅ تجربة إرسال من موقع محلل انعكاسات الذهب — الإشعارات شغالة.').then(function (ok) {
+      if (msg) {
+        msg.textContent = ok ? 'تم الإرسال بنجاح ✓' : 'فشل الإرسال — راجع التوكن ورقم الشات.';
+        msg.className = (ok ? 'up' : 'error') + ' small-text';
+      }
+    });
   }
 
   function notifySignal(s, newsNear) {
@@ -2085,6 +2107,7 @@
 
     // ===== الإشعارات =====
     $('btnNotifPerm').addEventListener('click', requestNotifPerm);
+    if ($('btnTestTg')) $('btnTestTg').addEventListener('click', testTelegramSend);
 
     // ===== الوضع النهاري والدليل =====
     $('btnTheme').addEventListener('click', toggleTheme);
