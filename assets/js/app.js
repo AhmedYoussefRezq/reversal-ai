@@ -1330,6 +1330,7 @@
     if (!grid) return;
     if (state.meta.source !== 'cloud' && state.meta.source !== 'exness') {
       grid.innerHTML = '<p class="muted small-text">اتجاه الفريمات متاح مع البيانات الحية (سحابي أو Exness).</p>';
+      var ms0 = $('mtfScore'); if (ms0) ms0.textContent = 'توافق الفريمات: غير متاح (بيانات تجريبية)';
       return;
     }
     state.lastMtfLoad = Date.now();
@@ -1350,7 +1351,7 @@
       var down = state.mtfTrends.filter(function (t) { return t.dir === 'down'; }).length;
       var score = Math.round((up + down ? Math.max(up, down) / state.mtfTrends.length * 100 : 50));
       if (state.mtfTrends.length && state.analysis && state.analysis.trend && state.analysis.trend.htfDir) {
-        if ((a.trend.htfDir === 'up' && up >= down) || (a.trend.htfDir === 'down' && down >= up)) score = Math.min(100, score + 10);
+        if ((state.analysis.trend.htfDir === 'up' && up >= down) || (state.analysis.trend.htfDir === 'down' && down >= up)) score = Math.min(100, score + 10);
       }
       var el = $('mtfScore');
       if (el) el.textContent = 'توافق الفريمات: ' + score + '/100' + (up === down ? ' (متضارب)' : (up > down ? ' (صعود)' : ' (هبوط)'));
