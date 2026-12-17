@@ -21,6 +21,13 @@
     sessionEnd: null,
     exitMode: 'fixed',
     beAtR: 0.8,
+    htfFilter: 'align',
+    htfFactor: 6,
+    htfFast: 8,
+    htfSlow: 16,
+    htfSkipRange: false,
+    minAtrPct: 0.08,
+    maxAtrPct: 0,
     minRiskAtr: 0.4,
     maxRiskAtr: 2.5
   };
@@ -168,6 +175,14 @@
     var bbLower = bbMid.map(function (m, i) { return m === null || bbSd[i] === null ? null : m - 2 * bbSd[i]; });
     var swings = findSwings(candles, opts.swingStrength);
 
+    // اتجاه الفريم الأعلى (تجميع كل htfFactor شمعة في شمعة واحدة)
+    var htfCloses = [];
+    for (var hc = 0; hc < n; hc += opts.htfFactor) {
+      htfCloses.push(candles[Math.min(n - 1, hc + opts.htfFactor - 1)].close);
+    }
+    var htfEmaFast = ema(htfCloses, opts.htfFast);
+    var htfEmaSlow = ema(htfCloses, opts.htfSlow);
+
     var setupCounter = 0;
     var setups = [];
     var lastSetup = -999;
@@ -177,6 +192,8 @@
       var A = atr14[i];
       if (!A || A <= 0 || rsi14[i] === null) continue;
       if (i - lastSetup < opts.cooldown) continue;
+      if (opts.minAtrPct && (A / c.close) * 100 < opts.minAtrPct) continue;
+      if (opts.maxAtrPct && (A / c.close) * 100 > opts.maxAtrPct) continue;
 
       if (opts.sessionStart !== null && opts.sessionStart !== undefined) {
         var hUTC = new Date(c.time).getUTCHours();
@@ -230,11 +247,14 @@
       var tp2 = entry + dir * risk * rr2;
       var tp3 = entry + dir * risk * rr3;
 
-      // اختبار خلفي: الهدف مقابل الوقف (+ خيار نقل الوقف لنقطة الدخول بعد تحقيق ربح معين)
+      // اختبار خلفي: الهدف مقابل الوقف
+      // exitMode: fixed = هدف كامل | be = نقل الوقف للدخول بعد ربح معين | partial = جنى نصف الربح عند 1R ونقل الوقف للدخول والباقي للهدف
       var target = tp2;
       var status = 'open', resultR = 0, exitIndex = null, exitPrice = null, mfeR = 0, maeR = 0;
       var curStop = stop;
       var beDone = false;
+      var partialDone = false;
+      var partialFrac = 0.5;
       var end = Math.min(i + opts.horizon, n - 1);
       for (var j = i + 1; j <= end; j++) {
         var b = candles[j];
@@ -245,10 +265,20 @@
         var hitStop = isBuy ? b.low <= curStop : b.high >= curStop;
         var hitTp = isBuy ? b.high >= target : b.low <= target;
         if (hitStop) {
-          if (beDone) { status = 'be'; resultR = 0; } else { status = 'loss'; resultR = -1; }
+          if (partialDone) { status = 'partial'; resultR = partialFrac * rr1; }
+          else if (beDone) { status = 'be'; resultR = 0; }
+          else { status = 'loss'; resultR = -1; }
           exitIndex = j; exitPrice = curStop; break;
         }
-        if (hitTp) { status = 'win'; resultR = rr2; exitIndex = j; exitPrice = target; break; }
+        if (hitTp) {
+          status = 'win';
+          resultR = partialDone ? partialFrac * rr1 + (1 - partialFrac) * rr2 : rr2;
+          exitIndex = j; exitPrice = target; break;
+        }
+        if (opts.exitMode === 'partial' && !partialDone && fav >= rr1) {
+          partialDone = true;
+          curStop = entry;
+        }
         if (opts.exitMode === 'be' && !beDone && fav >= opts.beAtR) {
           beDone = true;
           curStop = entry;
@@ -256,7 +286,8 @@
       }
       if (status === 'open') {
         var lastC = candles[n - 1];
-        resultR = isBuy ? (lastC.close - entry) / risk : (entry - lastC.close) / risk;
+        var openR = isBuy ? (lastC.close - entry) / risk : (entry - lastC.close) / risk;
+        resultR = partialDone ? partialFrac * rr1 + (1 - partialFrac) * openR : openR;
       }
 
       var score = Math.min(100, Math.round(pick.score));
@@ -332,6 +363,8 @@
       else if (ema20[li] < ema50[li] && ema50[li] < ema200[li] && closes[li] < ema50[li]) { trendDir = 'down'; trendLabel = 'هابط'; }
     }
     var lookbackChange = n > 24 ? pct(closes[li], closes[li - 24]) : 0;
+    var htfD = htfDirAt(li);
+    var htfLabel = htfD === 'up' ? 'صاعد' : (htfD === 'down' ? 'هابط' : 'عرضي');
 
     var zones = buildZones(swings, atr14[li]);
 
@@ -350,7 +383,7 @@
       bbLower: bbLower,
       zones: zones,
       swings: swings,
-      trend: { dir: trendDir, label: trendLabel, changePct: lookbackChange },
+      trend: { dir: trendDir, label: trendLabel, changePct: lookbackChange, htfDir: htfD, htfLabel: htfLabel, htfFactor: opts.htfFactor },
       last: {
         time: candles[n - 1].time,
         price: closes[n - 1],
@@ -474,9 +507,14 @@
       if (opts.trendMode === 'withOnly' && !withTrend) return null;
       if (opts.trendMode === 'skipAgainst' && !withTrend && !neutralTrend) return null;
       if (opts.allowCounter === false && opts.trendMode === 'all' && !withTrend && !neutralTrend) return null;
+      if (opts.htfFilter === 'align') {
+        var hd = htfDirAt(i);
+        if (hd === 'range') { if (opts.htfSkipRange) return null; }
+        else if ((isBuy && hd !== 'up') || (!isBuy && hd !== 'down')) return null;
+      }
       if (withTrend) {
         score += 12;
-        factors.push({ key: 'trend', weight: 12, hit: true, detail: 'الإشارة مع الاتجاه العام (' + (isBuy ? 'صاعد' : 'هابط') + ') — انعكاس مؤقت داخل اتجاه' });
+        factors.push({ key: 'trend', weight: 12, hit: true, detail: 'الإشارة مع الاتجاه العام (' + (isBuy ? 'صاعد' : 'هابط') + ')' + htfFactorLabel() + ' — انعكاس مؤقت داخل اتجاه' });
       } else if (neutralTrend) {
         score += 6;
         factors.push({ key: 'trend', weight: 12, hit: true, detail: 'السوق عرضي — الانعكاس من حدود النطاق' });
@@ -504,6 +542,18 @@
       if (ema20[idx] > ema50[idx] && ema50[idx] > ema200[idx]) return 'up';
       if (ema20[idx] < ema50[idx] && ema50[idx] < ema200[idx]) return 'down';
       return 'range';
+    }
+
+    function htfDirAt(idx) {
+      var hb = Math.min(htfCloses.length - 1, Math.floor(idx / opts.htfFactor));
+      if (htfEmaFast[hb] === null || htfEmaSlow[hb] === null) return 'range';
+      return htfEmaFast[hb] > htfEmaSlow[hb] ? 'up' : 'down';
+    }
+
+    function htfFactorLabel() {
+      if (opts.htfFilter !== 'align' || !opts.htfFactor) return '';
+      var hd = htfDirAt(i);
+      return hd === 'range' ? '' : ' ومتوافق مع الفريم الأعلى (' + (hd === 'up' ? 'صاعد' : 'هابط') + ')';
     }
   }
 

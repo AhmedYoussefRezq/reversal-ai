@@ -7,6 +7,7 @@
   var CFG_KEY = 'reversal-ai-config';
   var BRIDGE_KEY = 'reversal-ai-bridge';
   var SOURCE_KEY = 'reversal-ai-source';
+  var RISK_KEY = 'reversal-ai-risk';
   var DEFAULT_BRIDGE = 'http://127.0.0.1:8766';
   var CLOUD_BASE = 'https://biquote.io';
   var CLOUD_SYMBOL = 'XAUUSD';
@@ -20,6 +21,7 @@
     selectedId: null,
     filter: 'all',
     aiCfg: { provider: 'gemini', geminiKey: '', groqKey: '', models: { gemini: '', groq: '' } },
+    risk: { balance: 0, riskPct: 1 },
     bridge: DEFAULT_BRIDGE,
     source: 'cloud', // cloud = سحابي (أي جهاز) | local = جسر Exness المحلي
     live: false,
@@ -708,6 +710,9 @@
     var trEl = $('sumTrend');
     trEl.textContent = a.trend.label;
     trEl.className = 'val ' + (a.trend.dir === 'up' ? 'up' : (a.trend.dir === 'down' ? 'down' : 'neutral'));
+    if ($('sumTrendSub')) {
+      $('sumTrendSub').textContent = 'الفريم الأعلى (' + (a.trend.htfFactor || 6) + '×): ' + (a.trend.htfLabel || '—');
+    }
 
     $('sumSetups').textContent = st.total;
     $('sumSetupsSub').textContent = st.buys + ' شراء · ' + st.sells + ' بيع';
@@ -745,6 +750,7 @@
     if (s.status === 'win') return '<span class="tag win">ربح +' + s.resultR + 'R</span>';
     if (s.status === 'loss') return '<span class="tag loss">خسارة -1R</span>';
     if (s.status === 'be') return '<span class="tag be">تعادل 0R</span>';
+    if (s.status === 'partial') return '<span class="tag win">ربح جزئي +' + s.resultR + 'R</span>';
     return '<span class="tag open">مفتوحة ' + (s.resultR >= 0 ? '+' : '') + s.resultR.toFixed(1) + 'R</span>';
   }
 
@@ -813,12 +819,31 @@
         level('الهدف الثاني (' + s.rr2 + 'R)', fmt(s.tp2), 'up') +
         level('الهدف الثالث (' + s.rr3 + 'R)', fmt(s.tp3), 'up') +
         level('المخاطرة', stopPct.toFixed(2) + '%', '') +
+        suggestedLotHtml(s) +
       '</div>' +
       '<div class="detail-row"><span class="muted">الحالة:</span> ' + statusBadge(s) + '</div>' +
       '<h4>محفزات الانعكاس</h4><ul class="factors">' + factorsHtml + '</ul>';
   }
 
   // ===================== الإحصائيات =====================
+  // حجم العقد المقترح حسب رصيد الحساب ونسبة المخاطرة (لوت الذهب: 1 لوت = 100 أونصة → كل 1$ حركة = 100$)
+  function suggestedLot(s) {
+    var r = state.risk || {};
+    var bal = +r.balance || 0;
+    var pct = +r.riskPct || 0;
+    if (!(bal > 0) || !(pct > 0) || !(s.risk > 0)) return null;
+    var riskUsd = bal * pct / 100;
+    var lots = riskUsd / (s.risk * 100);
+    return { riskUsd: riskUsd, lots: lots };
+  }
+
+  function suggestedLotHtml(s) {
+    var lot = suggestedLot(s);
+    if (!lot) return '';
+    var txt = lot.lots < 0.01 ? 'أقل من 0.01 لوت' : lot.lots.toFixed(2) + ' لوت';
+    return level('حجم العقد المقترح', txt + ' ($' + lot.riskUsd.toFixed(2) + ')', '');
+  }
+
   function renderStats() {
     var a = state.analysis;
     if (!a || !a.ok) return;
@@ -907,7 +932,22 @@
         };
       }
     } catch (e) { /* تجاهل */ }
+    loadRiskCfg();
     syncAiUi();
+  }
+
+  function loadRiskCfg() {
+    try {
+      var raw = localStorage.getItem(RISK_KEY);
+      if (raw) {
+        var r = JSON.parse(raw);
+        var bal = parseFloat(r.balance);
+        var pct = parseFloat(r.riskPct);
+        state.risk = { balance: isFinite(bal) && bal > 0 ? bal : 0, riskPct: isFinite(pct) && pct > 0 && pct <= 10 ? pct : 1 };
+      }
+    } catch (e) { state.risk = { balance: 0, riskPct: 1 }; }
+    if ($('accBalance')) $('accBalance').value = state.risk.balance > 0 ? state.risk.balance : '';
+    if ($('accRisk')) $('accRisk').value = state.risk.riskPct;
   }
 
   function loadSourceCfg() {
@@ -993,6 +1033,10 @@
     state.source = newSource;
     try { localStorage.setItem(SOURCE_KEY, state.source); } catch (e) { /* تجاهل */ }
     try { localStorage.setItem(CFG_KEY, JSON.stringify(state.aiCfg)); } catch (e) { /* تجاهل */ }
+    var bal = parseFloat($('accBalance').value);
+    var pct = parseFloat($('accRisk').value);
+    state.risk = { balance: isFinite(bal) && bal > 0 ? bal : 0, riskPct: isFinite(pct) && pct > 0 && pct <= 10 ? pct : 1 };
+    try { localStorage.setItem(RISK_KEY, JSON.stringify(state.risk)); } catch (e) { /* تجاهل */ }
     syncAiUi();
     applySourceUi();
     $('aiPanel').classList.add('hidden');
@@ -1160,7 +1204,9 @@
       s = state.analysis.setups[state.analysis.setups.length - 1];
     }
     if (!s) return '';
-    return 'الصفقة المختارة: ' + (s.side === 'buy' ? 'شراء' : 'بيع') + ' بثقة ' + s.score + '/100، دخول ' + fmt(s.entry) + '، وقف ' + fmt(s.stop) + '، هدف 1 ' + fmt(s.tp1) + '، هدف 2 ' + fmt(s.tp2) + '، هدف 3 ' + fmt(s.tp3) + '، الحالة ' + s.status + '، النتيجة ' + s.resultR.toFixed(2) + 'R.';
+    var lot = suggestedLot(s);
+    var lotTxt = lot ? ' حجم العقد المقترح: ' + (lot.lots < 0.01 ? 'أقل من 0.01' : lot.lots.toFixed(2)) + ' لوت بمخاطرة $' + lot.riskUsd.toFixed(2) + '.' : '';
+    return 'الصفقة المختارة: ' + (s.side === 'buy' ? 'شراء' : 'بيع') + ' بثقة ' + s.score + '/100، دخول ' + fmt(s.entry) + '، وقف ' + fmt(s.stop) + '، هدف 1 ' + fmt(s.tp1) + '، هدف 2 ' + fmt(s.tp2) + '، هدف 3 ' + fmt(s.tp3) + '، الحالة ' + s.status + '، النتيجة ' + s.resultR.toFixed(2) + 'R.' + lotTxt;
   }
 
   function chatLocalAnswer(q) {

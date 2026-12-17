@@ -410,7 +410,7 @@
       if (e.status === 'open') return;
       ctx.beginPath();
       ctx.arc(x(i), y(e.r), 2.6, 0, Math.PI * 2);
-      ctx.fillStyle = e.status === 'win' ? '#22c55e' : '#ef4444';
+      ctx.fillStyle = (e.status === 'win' || e.status === 'partial') ? '#22c55e' : (e.status === 'be' ? '#94a3b8' : '#ef4444');
       ctx.fill();
     });
 

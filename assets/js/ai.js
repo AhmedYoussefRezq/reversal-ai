@@ -28,9 +28,11 @@
     lines.push('خطة الدخول: عند ' + f(setup.entry) + '.');
     lines.push('وقف الخسارة: ' + f(setup.stop) + ' (بُعد ' + stopPct.toFixed(2) + '% عن الدخول).');
     lines.push('الأهداف: ' + f(setup.tp1) + ' (1R) ثم ' + f(setup.tp2) + ' (' + setup.rr2 + 'R) ثم ' + f(setup.tp3) + ' (' + setup.rr3 + 'R).');
-    lines.push('سياق السوق: الاتجاه العام ' + a.trend.label + '، RSI ' + (setup.rsi !== null ? setup.rsi.toFixed(1) : '-') + '، ATR ' + f(setup.atr) + '.');
+    lines.push('سياق السوق: الاتجاه العام ' + a.trend.label + ' · الفريم الأعلى ' + (a.trend.htfLabel || '-') + '، RSI ' + (setup.rsi !== null ? setup.rsi.toFixed(1) : '-') + '، ATR ' + f(setup.atr) + '.');
     if (setup.status === 'win') {
       lines.push('نتيجة الاختبار على البيانات: الهدف الثاني (' + setup.rr2 + 'R) تحقق أولاً بنتيجة +' + setup.resultR + 'R قبل ضرب الوقف.');
+    } else if (setup.status === 'partial') {
+      lines.push('نتيجة الاختبار على البيانات: تم جنى نصف الربح عند 1R ونقل الوقف للدخول، والنتيجة +' + setup.resultR + 'R.');
     } else if (setup.status === 'loss') {
       lines.push('نتيجة الاختبار على البيانات: الوقف ضُرب أولاً بنتيجة -1R. ده احتمال وارد في أي استراتيجية.');
     } else if (setup.status === 'be') {
@@ -48,6 +50,7 @@
     var price = tick && isFinite(tick.bid) ? tick.bid : a.last.price;
     lines.push('القراءة الآن: ' + (meta.symbol || 'XAUUSD') + ' عند ' + f(price) +
       ' · الاتجاه العام ' + a.trend.label +
+      ' · الفريم الأعلى ' + (a.trend.htfLabel || '-') +
       ' · RSI ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') +
       ' · ATR ' + f(a.last.atr) + '.');
 
@@ -351,11 +354,11 @@
     return [
       'أنت مساعد تداول عربي مختصر وواضح داخل موقع تحليل انعكاسات الذهب XAUUSD.',
       'جاوب بالعربية الفصحى المبسطة في نقاط قصيرة (أقل من 150 كلمة). اذكر الأرقام. لا تعطي وعوداً بالربح، ووضح أن التحليل تعليمي وليس نصيحة استثمارية.',
-      'قواعد الاستراتيجية: انعكاس بعد اجتياح سيولة أو شمعة رفض أو ابتلاع مع RSI وبولينجر. الإشارات عكس الاتجاه العام مستبعدة، والدرجة 62 فأكثر. الوقف خلف ذيل الاجتياح + 0.6 ATR. الأهداف 1R ثم 2R ثم 3R. على الفريمات القصيرة فلتر جلسة نيويورك 12:00–20:00 UTC.',
+      'قواعد الاستراتيجية: انعكاس بعد اجتياح سيولة أو شمعة رفض أو ابتلاع مع RSI وبولينجر. الإشارات عكس الاتجاه العام أو عكس اتجاه الفريم الأعلى مستبعدة، والدرجة 62 فأكثر، وتُرفض الإشارات لو ATR أقل من 0.08% من السعر. الوقف خلف ذيل الاجتياح + 0.6 ATR. الأهداف 1R ثم 2R ثم 3R. على الفريمات القصيرة فلتر جلسة نيويورك 12:00–20:00 UTC.',
       '',
       'بيانات السوق الآن:',
       'الرمز: ' + (meta.symbol || 'XAUUSD') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
-      'السعر الحالي: ' + f(price) + ' · الاتجاه العام: ' + a.trend.label + ' · تغير آخر 24 شمعة: ' + a.trend.changePct.toFixed(2) + '%',
+      'السعر الحالي: ' + f(price) + ' · الاتجاه العام: ' + a.trend.label + ' · الفريم الأعلى: ' + (a.trend.htfLabel || '-') + ' · تغير آخر 24 شمعة: ' + a.trend.changePct.toFixed(2) + '%',
       'RSI: ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') + ' · ATR: ' + f(a.last.atr),
       'إحصائيات الاختبار: ' + (st.total || 0) + ' صفقة · نسبة نجاح ' + (st.closed ? (st.winRate || 0).toFixed(1) + '%' : '-') + ' · إجمالي ' + (isFinite(st.totalR) ? st.totalR.toFixed(1) + 'R' : '-'),
       'مناطق الدعم والمقاومة:\n' + zones,

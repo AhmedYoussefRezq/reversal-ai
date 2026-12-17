@@ -66,6 +66,14 @@
         <span>اسم الموديل (اختياري — سيبه فاضي والذكاء الاصطناعي يختار تلقائياً)</span>
         <input id="aiModel" type="text" placeholder="تلقائي — يختار أفضل موديل متاح" autocomplete="off" spellcheck="false" dir="ltr">
       </label>
+      <label class="field">
+        <span>رصيد الحساب بالدولار (اختياري — لحساب حجم العقد)</span>
+        <input id="accBalance" type="number" min="0" step="1" placeholder="مثال: 1000" autocomplete="off" dir="ltr">
+      </label>
+      <label class="field">
+        <span>نسبة المخاطرة لكل صفقة %</span>
+        <input id="accRisk" type="number" min="0.1" max="10" step="0.1" value="1" autocomplete="off" dir="ltr">
+      </label>
       <div class="field field-btn">
         <button id="btnSaveAi" class="btn primary" type="button">حفظ الإعدادات</button>
       </div>
@@ -87,7 +95,7 @@
       <div class="card sum">
         <span class="slabel">الاتجاه العام</span>
         <span class="val" id="sumTrend">—</span>
-        <span class="sub">حسب متوسطات 20 / 50 / 200</span>
+        <span class="sub" id="sumTrendSub">حسب متوسطات 20 / 50 / 200</span>
       </div>
       <div class="card sum">
         <span class="slabel">صفقات مستخرجة</span>
@@ -249,7 +257,7 @@
       <div class="equity-wrap">
         <canvas id="equityCanvas" aria-label="منحنى الأرباح والخسائر التراكمي"></canvas>
       </div>
-      <p class="muted small-text">النتائج بوحدة R: كل 1R = المخاطرة بين الدخول والوقف. النتائج التاريخية لا تضمن المستقبل.</p>
+      <p class="muted small-text">النتائج بوحدة R: كل 1R = المخاطرة بين الدخول والوقف. عند هدف 2R مقابل وقف 1R، نسبة النجاح المطلوبة للتعادل 33.3% — قارنها بنسبة النجاح فوق. النتائج التاريخية لا تضمن المستقبل.</p>
     </div>
 
     <div class="panel strategy-card">
@@ -269,6 +277,8 @@
         <div class="strategy-notes">
           <p><strong>الدخول:</strong> إغلاق شمعة الانعكاس بإغلاق قوي (داخل أفضل 60% من مداها). <strong>الوقف:</strong> خلف ذيل الاجتياح + 0.6 ATR.</p>
           <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>الشروط:</strong> الدرجة 62 فأكثر، وإشارة واحدة كل 6 شموع.</p>
+          <p><strong>فلتر الفريم الأعلى:</strong> الإشارة لازم تكون متوافقة مع اتجاه فريم أعلى (تجميع كل 6 شموع في شمعة، ومتوسط 8/16). الإشارة عكس اتجاه الفريم الأعلى تُرفض.</p>
+          <p><strong>فلتر التذبذب:</strong> الإشارات تُرفض لو ATR أقل من 0.08% من السعر (سوق هادي/ميت) لتفادي الحركة العرضية الضيقة.</p>
           <p><strong>فلتر الجلسة:</strong> على الفريمات القصيرة (5 دقائق–ساعة) الإشارات في جلسة نيويورك 12:00–20:00 UTC فقط. الفريمات 4 ساعات ويومي بدون فلتر جلسة.</p>
           <p><strong>تصنيف القوة:</strong> 80+ قوية جداً · 68+ قوية · 62–67 متوسطة.</p>
           <p><strong>ملاحظة:</strong> التحليل يستخدم الشموع المقفولة فقط.</p>
@@ -302,9 +312,9 @@
   </footer>
 </div>
 
-<script src="assets/js/engine.js?v=4"></script>
-<script src="assets/js/chart.js?v=6"></script>
-<script src="assets/js/ai.js?v=9"></script>
-<script src="assets/js/app.js?v=12"></script>
+<script src="assets/js/engine.js?v=5"></script>
+<script src="assets/js/chart.js?v=7"></script>
+<script src="assets/js/ai.js?v=10"></script>
+<script src="assets/js/app.js?v=13"></script>
 </body>
 </html>
