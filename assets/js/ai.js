@@ -60,15 +60,16 @@
 
   function externalNarrative(setup, a, meta, cfg) {
     var prompt = buildPrompt(setup, a, meta);
-    var provider = cfg.provider || 'gemini';
-    var key = cfg.key;
-    var model = cfg.model || (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash');
+    var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
+    var key = provider === 'groq' ? cfg.groqKey : cfg.geminiKey;
+    var model = cfg.model || (provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash');
     var url, options;
 
-    if (!key) return Promise.reject(new Error('أضف مفتاح API من الإعدادات أولاً.'));
+    if (!key) return Promise.reject(new Error(provider === 'groq' ? 'أضف مفتاح Groq من الإعدادات أولاً.' : 'أضف مفتاح Gemini من الإعدادات أولاً.'));
 
-    if (provider === 'openai') {
-      url = 'https://api.openai.com/v1/chat/completions';
+    if (provider === 'groq') {
+      // Groq متوافق مع صيغة OpenAI
+      url = 'https://api.groq.com/openai/v1/chat/completions';
       options = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
@@ -103,7 +104,7 @@
           throw new Error(msg);
         }
         if (!data) throw new Error('رد غير صالح من الخدمة.');
-        if (provider === 'openai') {
+        if (provider === 'groq') {
           var out = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
           if (!out) throw new Error('رد فارغ من الخدمة.');
           return out.trim();

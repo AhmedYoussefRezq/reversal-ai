@@ -18,7 +18,7 @@
     meta: { symbol: 'XAUUSD', interval: '15m', source: 'demo', label: 'ذهب تجريبي · محاكاة' },
     selectedId: null,
     filter: 'all',
-    aiCfg: { provider: 'gemini', key: '', model: '' },
+    aiCfg: { provider: 'gemini', geminiKey: '', groqKey: '', model: '' },
     bridge: DEFAULT_BRIDGE,
     source: 'cloud', // cloud = سحابي (أي جهاز) | local = جسر Exness المحلي
     live: false,
@@ -632,7 +632,7 @@
       '<h4>محفزات الانعكاس</h4><ul class="factors">' + factorsHtml + '</ul>' +
       '<div class="ai-box">' +
         '<div class="ai-box-head"><h4>الشرح الذكي</h4>' +
-        '<button id="aiExplainBtn" class="btn small" type="button">' + (state.aiCfg.key ? 'اسأل الذكاء الاصطناعي الخارجي' : 'الشرح المحلي') + '</button></div>' +
+        '<button id="aiExplainBtn" class="btn small" type="button">' + (activeKey() ? 'اسأل الذكاء الاصطناعي الخارجي' : 'الشرح المحلي') + '</button></div>' +
         '<pre id="aiLocal" class="narrative"></pre>' +
         '<div id="aiExternalWrap" class="hidden"><div class="ai-sep"></div><pre id="aiOutput" class="narrative ext"></pre></div>' +
       '</div>';
@@ -649,9 +649,9 @@
     btn.addEventListener('click', function () {
       var s = getSelected();
       if (!s) return;
-      if (!state.aiCfg.key) {
+      if (!activeKey()) {
         openSettings();
-        setStatus('أضف مفتاح API من الإعدادات أولاً لاستخدام التحليل الخارجي. الشرح المحلي يعمل بدون مفتاح.', true);
+        setStatus('أضف مفتاح ' + (state.aiCfg.provider === 'groq' ? 'Groq' : 'Gemini') + ' من الإعدادات أولاً لاستخدام التحليل الخارجي. الشرح المحلي يعمل بدون مفتاح.', true);
         return;
       }
       var wrap = $('aiExternalWrap');
@@ -712,14 +712,34 @@
   }
 
   // ===================== الإعدادات =====================
+  function activeKey() {
+    return state.aiCfg.provider === 'groq' ? state.aiCfg.groqKey : state.aiCfg.geminiKey;
+  }
+
+  function providerLabel() {
+    return state.aiCfg.provider === 'groq' ? 'Groq' : 'Gemini';
+  }
+
+  function defaultModel() {
+    return state.aiCfg.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
+  }
+
   function loadAiCfg() {
     try {
       var raw = localStorage.getItem(CFG_KEY);
       if (raw) {
         var c = JSON.parse(raw);
+        var geminiKey = typeof c.geminiKey === 'string' ? c.geminiKey : '';
+        var groqKey = typeof c.groqKey === 'string' ? c.groqKey : '';
+        // توافق مع الإعداد القديم (مفتاح واحد)
+        if (typeof c.key === 'string' && c.key && !geminiKey && !groqKey) {
+          if (c.provider === 'groq') groqKey = c.key;
+          else if (c.provider === 'gemini') geminiKey = c.key;
+        }
         state.aiCfg = {
-          provider: c.provider === 'openai' ? 'openai' : 'gemini',
-          key: typeof c.key === 'string' ? c.key : '',
+          provider: c.provider === 'groq' ? 'groq' : 'gemini',
+          geminiKey: geminiKey,
+          groqKey: groqKey,
           model: typeof c.model === 'string' ? c.model : ''
         };
       }
@@ -760,30 +780,32 @@
 
   function syncAiUi() {
     $('aiProvider').value = state.aiCfg.provider;
-    $('aiKey').value = state.aiCfg.key;
+    $('aiKeyGemini').value = state.aiCfg.geminiKey;
+    $('aiKeyGroq').value = state.aiCfg.groqKey;
     $('aiModel').value = state.aiCfg.model;
-    $('aiModel').placeholder = state.aiCfg.provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash';
+    $('aiModel').placeholder = defaultModel();
     var badge = $('aiBadge');
-    if (state.aiCfg.key) {
-      badge.textContent = 'ذكاء اصطناعي: ' + (state.aiCfg.provider === 'openai' ? 'OpenAI' : 'Gemini') + ' مفعّل';
+    if (activeKey()) {
+      badge.textContent = 'ذكاء اصطناعي: ' + providerLabel() + ' مفعّل';
       badge.classList.add('on');
     } else {
       badge.textContent = 'محرك ذكي محلي';
       badge.classList.remove('on');
     }
     var btn = $('aiExplainBtn');
-    if (btn) btn.textContent = state.aiCfg.key ? 'اسأل الذكاء الاصطناعي الخارجي' : 'الشرح المحلي';
+    if (btn) btn.textContent = activeKey() ? 'اسأل الذكاء الاصطناعي الخارجي' : 'الشرح المحلي';
   }
 
   function openSettings() {
     $('aiPanel').classList.remove('hidden');
-    $('aiKey').focus();
+    (state.aiCfg.provider === 'groq' ? $('aiKeyGroq') : $('aiKeyGemini')).focus();
   }
 
   function saveAiCfg() {
     state.aiCfg = {
-      provider: $('aiProvider').value,
-      key: $('aiKey').value.trim(),
+      provider: $('aiProvider').value === 'groq' ? 'groq' : 'gemini',
+      geminiKey: $('aiKeyGemini').value.trim(),
+      groqKey: $('aiKeyGroq').value.trim(),
       model: $('aiModel').value.trim()
     };
     var url = $('bridgeUrl').value.trim().replace(/\/+$/, '');
@@ -953,7 +975,7 @@
     $('btnCloseAi').addEventListener('click', function () { $('aiPanel').classList.add('hidden'); });
     $('btnSaveAi').addEventListener('click', saveAiCfg);
     $('aiProvider').addEventListener('change', function () {
-      $('aiModel').placeholder = this.value === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash';
+      $('aiModel').placeholder = this.value === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
     });
 
     $('setupsBody').addEventListener('click', function (e) {
