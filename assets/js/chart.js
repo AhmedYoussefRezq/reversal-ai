@@ -465,7 +465,7 @@
     if (this.live && isFinite(this.live.price)) {
       var lp = this.live.price;
       var lpy = y(lp);
-      var liveVisible = (end >= n - 1) || (n - 1 >= start && n - 1 <= end);
+      var liveVisible = endF >= n - 1;
       if (liveVisible && lpy >= plotT - 2 && lpy <= plotT + plotH + 2) {
         var lastC = candles[candles.length - 1];
         var prevC = candles[Math.max(0, candles.length - 2)];
