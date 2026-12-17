@@ -974,7 +974,7 @@
     $('aiKeyGemini').value = state.aiCfg.geminiKey;
     $('aiKeyGroq').value = state.aiCfg.groqKey;
     $('aiModel').value = currentModel();
-    $('aiModel').placeholder = defaultModel();
+    $('aiModel').placeholder = 'تلقائي — يختار أفضل موديل متاح';
     var badge = $('aiBadge');
     if (activeKey()) {
       badge.textContent = 'ذكاء اصطناعي: ' + providerLabel() + ' مفعّل';

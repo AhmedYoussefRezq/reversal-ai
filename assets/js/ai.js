@@ -131,18 +131,84 @@
     ].join('\n');
   }
 
-  function requestLLM(prompt, cfg, maxTokens) {
-    var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
-    var key = (provider === 'groq' ? cfg.groqKey : cfg.geminiKey) || '';
-    var model = '';
-    if (cfg.models && typeof cfg.models === 'object' && cfg.models[provider]) model = cfg.models[provider];
-    if (!model && typeof cfg.model === 'string') model = cfg.model; // توافق مع الإعداد القديم
-    if (!model) model = provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
+  // ===== اختيار الموديل تلقائياً =====
+  // لو المستخدم كتب اسم موديل نستخدمه. لو الخانة فاضية، نجيب قائمة الموديلات المتاحة من المزوّد ونختار أفضل واحد.
+  var AUTO_MODELS = {
+    gemini: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-1.5-flash'],
+    groq: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'moonshotai/kimi-k2-instruct', 'llama-3.1-8b-instant']
+  };
+  var FALLBACK_MODEL = { gemini: 'gemini-2.5-flash', groq: 'llama-3.3-70b-versatile' };
+  var modelListCache = {};
+
+  function discoverModels(provider, key) {
+    var cacheKey = provider + '|' + key;
+    if (modelListCache[cacheKey]) return modelListCache[cacheKey];
+    var p;
+    if (provider === 'groq') {
+      p = fetch('https://api.groq.com/openai/v1/models', {
+        headers: { 'Authorization': 'Bearer ' + key }
+      }).then(function (r) {
+        if (!r.ok) throw new Error('list');
+        return r.json();
+      }).then(function (d) {
+        return (d && Array.isArray(d.data) ? d.data : []).map(function (m) { return m && m.id; })
+          .filter(function (id) { return id && !/whisper|tts|guard|embed/i.test(id); });
+      });
+    } else {
+      p = fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key)).then(function (r) {
+        if (!r.ok) throw new Error('list');
+        return r.json();
+      }).then(function (d) {
+        return (d && Array.isArray(d.models) ? d.models : []).filter(function (m) {
+          var methods = (m && m.supportedGenerationMethods) || [];
+          if (methods.indexOf('generateContent') < 0) return false;
+          return !/embedding|aqa|imagen|veo|tts|learnlm|thinking/i.test(m.name || '');
+        }).map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+      });
+    }
+    p = p.catch(function () { return []; });
+    modelListCache[cacheKey] = p;
+    return p;
+  }
+
+  function pickAutoModel(provider, available, tried) {
+    var pref = AUTO_MODELS[provider] || [];
+    var untried = available.filter(function (id) { return tried.indexOf(id) < 0; });
+    var i;
+    for (i = 0; i < pref.length; i++) {
+      if (untried.indexOf(pref[i]) >= 0) return pref[i];
+    }
+    if (untried.length) {
+      var generic = provider === 'gemini'
+        ? (untried.filter(function (id) { return /^gemini/.test(id) && /flash/.test(id); })[0] || untried[0])
+        : (untried.filter(function (id) { return /llama|gpt|qwen|kimi|deepseek|glm|mistral/i.test(id); })[0] || untried[0]);
+      return generic;
+    }
+    // القائمة رجعت فاضية (فشل جلب الموديلات): نجرّب الافتراضي لو لسه متجربش
+    if (!available.length) {
+      var fb = FALLBACK_MODEL[provider] || pref[0];
+      if (fb && tried.indexOf(fb) < 0) return fb;
+    }
+    return null;
+  }
+
+  function configuredModel(provider, cfg) {
+    if (cfg && cfg.models && typeof cfg.models === 'object' && cfg.models[provider]) return String(cfg.models[provider]).trim();
+    if (cfg && typeof cfg.model === 'string') return cfg.model.trim(); // توافق مع الإعداد القديم
+    return '';
+  }
+
+  function resolveModel(provider, key, cfg, tried) {
+    var manual = configuredModel(provider, cfg);
+    if (manual && tried.indexOf(manual) < 0) return Promise.resolve(manual);
+    return discoverModels(provider, key).then(function (list) {
+      return pickAutoModel(provider, list, tried);
+    });
+  }
+
+  function sendLLM(provider, key, model, prompt, maxTokens) {
     var label = provider === 'groq' ? 'Groq' : 'Gemini';
     var url, options;
-
-    if (!key) return Promise.reject(new Error('أضف مفتاح ' + label + ' من الإعدادات أولاً.'));
-
     if (provider === 'groq') {
       // Groq متوافق مع صيغة OpenAI
       url = 'https://api.groq.com/openai/v1/chat/completions';
@@ -178,9 +244,11 @@
         if (!res.ok) {
           var msg = data && data.error && data.error.message ? data.error.message : ('HTTP ' + res.status);
           if (res.status === 401 || res.status === 403) msg = 'المفتاح غير صالح أو منتهي (' + msg + ') — راجع مفتاح ' + label + ' في الإعدادات.';
-          else if (res.status === 404) msg = 'الموديل "' + model + '" غير متاح على ' + label + ' — غيّر اسم الموديل أو اتركه فاضي للموديل الافتراضي. (' + msg + ')';
+          else if (res.status === 404) msg = 'الموديل "' + model + '" غير متاح على ' + label + '. (' + msg + ')';
           else if (res.status === 429) msg = 'تجاوزت حد الاستخدام المجاني لـ ' + label + ' — استنى شوية وحاول تاني. (' + msg + ')';
-          throw new Error(label + ': ' + msg);
+          var err = new Error(label + ': ' + msg);
+          err.modelNotFound = res.status === 404;
+          throw err;
         }
         if (!data) throw new Error('رد غير صالح من الخدمة.');
         if (provider === 'groq') {
@@ -195,6 +263,29 @@
     });
   }
 
+  function requestLLM(prompt, cfg, maxTokens) {
+    var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
+    var key = (provider === 'groq' ? cfg.groqKey : cfg.geminiKey) || '';
+    var label = provider === 'groq' ? 'Groq' : 'Gemini';
+    if (!key) return Promise.reject(new Error('أضف مفتاح ' + label + ' من الإعدادات أولاً.'));
+
+    var tried = [];
+    function attempt() {
+      return resolveModel(provider, key, cfg, tried).then(function (model) {
+        if (!model || tried.indexOf(model) >= 0) {
+          throw new Error(label + ': مفيش موديل متاح اشتغل. جرّب تحدد اسم الموديل في الإعدادات.');
+        }
+        tried.push(model);
+        return sendLLM(provider, key, model, prompt, maxTokens).catch(function (err) {
+          // لو الموديل مش موجود، جرّب موديل تاني تلقائياً (لحد 3 محاولات)
+          if (err && err.modelNotFound && tried.length < 3) return attempt();
+          throw err;
+        });
+      });
+    }
+    return attempt();
+  }
+
   function externalNarrative(setup, a, meta, cfg) {
     return requestLLM(buildPrompt(setup, a, meta), cfg, 700);
   }
@@ -207,6 +298,7 @@
     localNarrative: localNarrative,
     liveNarrative: liveNarrative,
     externalNarrative: externalNarrative,
-    externalLiveNarrative: externalLiveNarrative
+    externalLiveNarrative: externalLiveNarrative,
+    requestLLM: requestLLM
   };
 })(window);
