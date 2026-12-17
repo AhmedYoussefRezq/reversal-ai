@@ -32,9 +32,16 @@ function log(msg) { console.log('[' + new Date().toISOString() + '] ' + msg); }
 
 function isIntraday(tf) { return tf === '5m' || tf === '15m' || tf === '30m' || tf === '1h'; }
 
+function horizonFor(tf) {
+  if (tf === '5m' || tf === '15m') return 20;
+  if (tf === '30m' || tf === '1h') return 30;
+  return 15;
+}
+
 function strategyOptions(tf) {
-  var o = { lookbackBars: 1500 };
+  var o = { lookbackBars: 1500, zoneLookback: 240, atrStopMult: 0.4, minRiskAtr: 0.3, maxRiskAtr: 1.5 };
   if (isIntraday(tf)) { o.sessionStart = 12; o.sessionEnd = 20; }
+  o.horizon = horizonFor(tf);
   return o;
 }
 
@@ -184,33 +191,38 @@ function processTf(tf, state, news, messages) {
     var sent = state.sent;
     var changed = false;
 
-    // 1) تحديث نتائج الإشارات التي أُرسلت وما زالت مفتوحة
+    // 1) تحديث نتائج الإشارات التي أُرسلت وما زالت مفتوحة (+ إغلاق القديمة)
     Object.keys(sent).forEach(function (k) {
       var t = sent[k];
       if (t.tf !== tf || t.symbol !== SYMBOL || t.status !== 'open') return;
+      // إغلاق تلقائي للصفقات المعلقة أكثر من 24 ساعة
+      if (Date.now() - t.time > 24 * 3600000) {
+        var risk = Math.abs(t.entry - t.stop) || 1;
+        var lastClose = candles[candles.length - 1].close;
+        var r = t.side === 'buy' ? (lastClose - t.entry) / risk : (t.entry - lastClose) / risk;
+        t.status = 'expired';
+        t.resultR = Math.round(r * 100) / 100;
+        changed = true;
+        messages.push({ key: k, text: resultText(tf, t).replace('✅ تحقق الهدف +2R', '⏹ تم إغلاق الصفقة (منتهية)').replace('❌ ضرب الوقف -1R', '⏹ تم إغلاق الصفقة (منتهية)') });
+        return;
+      }
       for (var i = 0; i < setups.length; i++) {
         var s = setups[i];
         if (s.time !== t.time || s.side !== t.side) continue;
-        if (s.status === 'win' || s.status === 'loss') {
+        if (s.status === 'win' || s.status === 'loss' || s.status === 'expired') {
           t.status = s.status;
           t.resultR = s.resultR;
           changed = true;
-          messages.push({ key: k, text: resultText(tf, t) });
+          if (s.status === 'win' || s.status === 'loss') messages.push({ key: k, text: resultText(tf, t) });
         }
         break;
       }
     });
 
-    // 2) الإشارات الجديدة
+    // 2) الإشارات الجديدة (أول تشغيل: لا نبعت إشارات قديمة، فقط نسجل watermark)
     if (lastSeen === undefined) {
-      // أول تشغيل لهذا الفريم: نسجل آخر إشارة فقط لو لسه مفتوحة
       state.lastTime[tf] = latest ? latest.time : 0;
       changed = true;
-      if (latest && latest.status === 'open') {
-        var k0 = signalKey(tf, latest);
-        sent[k0] = { symbol: SYMBOL, tf: tf, time: latest.time, side: latest.side, entry: latest.entry, stop: latest.stop, target: latest.tp2, score: latest.score, status: 'open', resultR: 0 };
-        messages.push({ key: k0, text: newSignalText(tf, latest, newsNear(news)) });
-      }
     } else {
       setups.forEach(function (s) {
         if (s.time <= lastSeen) return;

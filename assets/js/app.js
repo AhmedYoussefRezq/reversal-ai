@@ -8,13 +8,14 @@
   var BRIDGE_KEY = 'reversal-ai-bridge';
   var SOURCE_KEY = 'reversal-ai-source';
   var RISK_KEY = 'reversal-ai-risk';
+  var HIST_PREFIX = 'reversal-ai-hist2-';
   var NOTIFY_KEY = 'reversal-ai-notify';
   var FAV_KEY = 'reversal-ai-favs';
   var NOTE_KEY = 'reversal-ai-notes';
   var TRACK_KEY = 'reversal-ai-track';
   var THEME_KEY = 'reversal-ai-theme';
   var HELP_KEY = 'reversal-ai-help-seen';
-  var HIST_PREFIX = 'reversal-ai-hist-';
+
   var DEFAULT_BRIDGE = 'http://127.0.0.1:8766';
   var CLOUD_BASE = 'https://biquote.io';
   var CLOUD_SYMBOL = 'XAUUSD';
@@ -158,6 +159,14 @@
   }
 
   // ===================== تاريخ أطول: دمج الشموع الجديدة مع المخزنة في المتصفح =====================
+  function purgeOldHist() {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf('reversal-ai-hist-') === 0 && k.indexOf('reversal-ai-hist2-') !== 0) localStorage.removeItem(k);
+      });
+    } catch (e) { /* تجاهل */ }
+  }
+
   function loadHist(key) {
     try {
       var arr = JSON.parse(localStorage.getItem(HIST_PREFIX + key) || '[]');
@@ -361,7 +370,7 @@
     stopTicker();
     refreshTick();
     timers.tick = setInterval(refreshTick, 2000);
-    timers.auto = setInterval(refreshAnalysisNow, 20000);
+    timers.auto = setInterval(refreshAnalysisNow, 600000);
   }
 
   function stopTicker() {
@@ -672,8 +681,13 @@
   }
 
   function strategyOptions(meta) {
-    var o = { lookbackBars: 1500 };
+    var o = { lookbackBars: 1500, zoneLookback: 240 };
     if (meta && isIntradayInterval(meta.interval)) { o.sessionStart = 12; o.sessionEnd = 20; }
+    var h = 60;
+    if (meta && (meta.interval === '5m' || meta.interval === '15m')) h = 20;
+    else if (meta && (meta.interval === '30m' || meta.interval === '1h')) h = 30;
+    else if (meta && (meta.interval === '4h' || meta.interval === '1d')) h = 15;
+    o.horizon = h;
     return o;
   }
 
@@ -795,6 +809,7 @@
     if (s.status === 'loss') return '<span class="tag loss">خسارة -1R</span>';
     if (s.status === 'be') return '<span class="tag be">تعادل 0R</span>';
     if (s.status === 'partial') return '<span class="tag win">ربح جزئي +' + s.resultR + 'R</span>';
+    if (s.status === 'expired') return '<span class="tag be">منتهية ' + (s.resultR >= 0 ? '+' : '') + s.resultR.toFixed(1) + 'R</span>';
     return '<span class="tag open">مفتوحة ' + (s.resultR >= 0 ? '+' : '') + s.resultR.toFixed(1) + 'R</span>';
   }
 
@@ -1347,7 +1362,7 @@
     if (!meta || (meta.source !== 'cloud' && meta.source !== 'exness')) return;
     if (!a || !a.ok || !Array.isArray(candles)) return;
     var changed = false;
-    var minTime = Date.now() - 7 * 86400000;
+    var minTime = Date.now() - 2 * 86400000;
     var byKey = {};
     state.tracked.forEach(function (t) { byKey[t.key] = t; });
     a.setups.forEach(function (s) {
@@ -1365,6 +1380,17 @@
     state.tracked.forEach(function (t) {
       if (t.status !== 'open') return;
       if (t.symbol !== meta.symbol || t.interval !== meta.interval) return;
+      // إغلاق تلقائي للصفقات المعلقة أكثر من 24 ساعة بسعر السوق
+      if (Date.now() - t.time > 24 * 3600000) {
+        var lastC = candles[candles.length - 1];
+        var risk = Math.abs(t.entry - t.stop) || 1;
+        var r = t.side === 'buy' ? (lastC.close - t.entry) / risk : (t.entry - lastC.close) / risk;
+        t.status = 'expired';
+        t.resultR = Math.round(r * 100) / 100;
+        t.closedAt = lastC.time;
+        changed = true;
+        return;
+      }
       for (var i = 0; i < candles.length; i++) {
         var c = candles[i];
         if (c.time <= t.time) continue;
@@ -1402,12 +1428,27 @@
     }
     list.innerHTML = items.slice(0, 10).map(function (t) {
       var dir = t.side === 'buy' ? '<span class="tag buy">شراء</span>' : '<span class="tag sell">بيع</span>';
-      var st = t.status === 'win' ? '<span class="tag win">ربح +' + t.resultR + 'R</span>' : (t.status === 'loss' ? '<span class="tag loss">خسارة -1R</span>' : '<span class="tag open">مفتوحة</span>');
+      var st = t.status === 'win' ? '<span class="tag win">ربح +' + t.resultR + 'R</span>' : (t.status === 'loss' ? '<span class="tag loss">خسارة -1R</span>' : (t.status === 'expired' ? '<span class="tag be">منتهية ' + (t.resultR >= 0 ? '+' : '') + t.resultR.toFixed(1) + 'R</span>' : '<span class="tag open">مفتوحة</span>'));
+      var closeBtn = t.status === 'open' ? '<button class="btn ghost small" data-close-track="' + t.key + '" type="button">إغلاق الآن</button>' : '';
       return '<div class="track-item">' + dir +
         '<span class="t-time">' + fmtDate(t.time) + ' ' + fmtClock(t.time) + ' · ' + esc(TF_LABEL[t.interval] || t.interval) + '</span>' +
         '<span class="t-price">' + fmt(t.entry) + ' → ' + fmt(t.target) + '</span>' +
-        '<span class="t-res">' + st + '</span></div>';
+        '<span class="t-res">' + st + '</span>' + closeBtn + '</div>';
     }).join('');
+  }
+
+  function closeTracked(key) {
+    var t = (state.tracked || []).filter(function (x) { return x.key === key; })[0];
+    if (!t || t.status !== 'open') return;
+    var price = (state.tick && isFinite(state.tick.bid)) ? state.tick.bid : (state.analysis && state.analysis.ok ? state.analysis.last.price : NaN);
+    if (!isFinite(price)) return;
+    var risk = Math.abs(t.entry - t.stop) || 1;
+    var r = t.side === 'buy' ? (price - t.entry) / risk : (t.entry - price) / risk;
+    t.status = 'closed';
+    t.resultR = Math.round(r * 100) / 100;
+    t.closedAt = Date.now();
+    saveTracked();
+    renderTracked();
   }
 
   // ===================== المفضلة والملاحظات والتصدير =====================
@@ -1749,6 +1790,11 @@
       saveTracked();
       renderTracked();
     });
+    $('trackList').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-close-track]');
+      if (!btn) return;
+      closeTracked(btn.getAttribute('data-close-track'));
+    });
 
     // ===== الإشعارات =====
     $('btnNotifPerm').addEventListener('click', requestNotifPerm);
@@ -1795,6 +1841,7 @@
 
   function boot() {
     loadTheme();
+    purgeOldHist();
     loadAiCfg();
     loadSourceCfg();
     loadFavNotes();

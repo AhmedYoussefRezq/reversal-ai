@@ -12,7 +12,7 @@
     cooldown: 6,
     horizon: 60,
     targetR: 2,
-    atrStopMult: 0.6,
+    atrStopMult: 0.4,
     allowCounter: true,
     trendMode: 'skipAgainst',
     requireRsi: false,
@@ -28,8 +28,9 @@
     htfSkipRange: false,
     minAtrPct: 0.08,
     maxAtrPct: 0,
-    minRiskAtr: 0.4,
-    maxRiskAtr: 2.5
+    minRiskAtr: 0.3,
+    maxRiskAtr: 1.5,
+    zoneLookback: 240
   };
 
   function ema(values, period) {
@@ -118,7 +119,7 @@
     return { highs: highs, lows: lows };
   }
 
-  function buildZones(swings, atrLast) {
+  function buildZones(swings, atrLast, lastPrice) {
     var pts = [];
     swings.highs.forEach(function (s) { pts.push({ price: s.price, kind: 'resistance' }); });
     swings.lows.forEach(function (s) { pts.push({ price: s.price, kind: 'support' }); });
@@ -135,14 +136,18 @@
         clusters.push({ sum: p.price, count: 1, highs: p.kind === 'resistance' ? 1 : 0, lows: p.kind === 'support' ? 1 : 0 });
       }
     });
-    return clusters.map(function (c) {
+    var zones = clusters.map(function (c) {
       var center = c.sum / c.count;
       var kind = c.highs > c.lows ? 'resistance' : (c.lows > c.highs ? 'support' : 'mixed');
       return { price: center, low: center - tol * 0.35, high: center + tol * 0.35, kind: kind, touches: c.count };
-    }).filter(function (z) { return z.touches >= 2; })
-      .sort(function (a, b) { return b.touches - a.touches; })
-      .slice(0, 8)
-      .sort(function (a, b) { return b.price - a.price; });
+    }).filter(function (z) { return z.touches >= 2; });
+    // keep the zones closest to current price (fresh reversal zones)
+    zones.sort(function (a, b) {
+      return Math.abs(a.price - lastPrice) - Math.abs(b.price - lastPrice);
+    });
+    zones = zones.slice(0, 8);
+    zones.sort(function (a, b) { return b.price - a.price; });
+    return zones;
   }
 
   function pct(a, b) { return b ? ((a - b) / Math.abs(b)) * 100 : 0; }
@@ -174,6 +179,11 @@
     var bbUpper = bbMid.map(function (m, i) { return m === null || bbSd[i] === null ? null : m + 2 * bbSd[i]; });
     var bbLower = bbMid.map(function (m, i) { return m === null || bbSd[i] === null ? null : m - 2 * bbSd[i]; });
     var swings = findSwings(candles, opts.swingStrength);
+
+    // مناطق الدعم والمقاومة من الشموع recent فقط (تحديث لمناطق الانعكاس)
+    var zoneStart = Math.max(0, n - (opts.zoneLookback || 240));
+    var recentSwings = { highs: swings.highs.filter(function (s) { return s.index >= zoneStart; }), lows: swings.lows.filter(function (s) { return s.index >= zoneStart; }) };
+    if (!recentSwings.highs.length && !recentSwings.lows.length) recentSwings = swings;
 
     // اتجاه الفريم الأعلى (تجميع كل htfFactor شمعة في شمعة واحدة)
     var htfCloses = [];
@@ -284,7 +294,14 @@
           curStop = entry;
         }
       }
-      if (status === 'open') {
+      if (status === 'open' && i + opts.horizon < n - 1) {
+        var hC = candles[i + opts.horizon];
+        status = 'expired';
+        exitIndex = i + opts.horizon;
+        exitPrice = hC.close;
+        resultR = isBuy ? (hC.close - entry) / risk : (entry - hC.close) / risk;
+        if (partialDone) resultR = partialFrac * rr1 + (1 - partialFrac) * resultR;
+      } else if (status === 'open') {
         var lastC = candles[n - 1];
         var openR = isBuy ? (lastC.close - entry) / risk : (entry - lastC.close) / risk;
         resultR = partialDone ? partialFrac * rr1 + (1 - partialFrac) * openR : openR;
@@ -366,7 +383,7 @@
     var htfD = htfDirAt(li);
     var htfLabel = htfD === 'up' ? 'صاعد' : (htfD === 'down' ? 'هابط' : 'عرضي');
 
-    var zones = buildZones(swings, atr14[li]);
+    var zones = buildZones(recentSwings, atr14[li], closes[li]);
 
     return {
       ok: true,
