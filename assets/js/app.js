@@ -485,8 +485,19 @@
       if (latest && latest.time > state.lastSeenSetupTime) {
         state.lastSeenSetupTime = latest.time;
         var newsNear = highImpactNewsNear(15);
+        var aiOk = true;
+        if (state.notify.aiFilter) {
+          var mtfUp = 0, mtfDown = 0;
+          if (state.mtfTrends) state.mtfTrends.forEach(function (t) { if (t.dir === 'up') mtfUp++; else if (t.dir === 'down') mtfDown++; });
+          var htf = a.trend.htfDir;
+          var align = (latest.side === 'buy' && (htf === 'up' || htf === 'range')) || (latest.side === 'sell' && (htf === 'down' || htf === 'range'));
+          var newsFar = !highImpactNewsNear(30);
+          aiOk = latest.score >= 70 && align && newsFar && !(latest.side === 'buy' && mtfDown > mtfUp + 1) && !(latest.side === 'sell' && mtfUp > mtfDown + 1);
+        }
         if (state.notify.blockNews && newsNear) {
           setStatus('إشارة جديدة (' + (latest.side === 'buy' ? 'شراء' : 'بيع') + ') اتأجل تنبيهها: فيه خبر قوي خلال ±15 دقيقة.', true);
+        } else if (!aiOk) {
+          setStatus('إشارة جديدة (' + (latest.side === 'buy' ? 'شراء' : 'بيع') + ') تُركت بدون تنبيه: فلتر AI (توافق ضعيف).', true);
         } else {
           showLiveAlert(latest, newsNear);
           notifySignal(latest, newsNear);
@@ -880,7 +891,8 @@
       '</div>' +
       '<div class="detail-row"><span class="muted">الحالة:</span> ' + statusBadge(s) + '</div>' +
       '<h4>محفزات الانعكاس</h4><ul class="factors">' + factorsHtml + '</ul>' +
-      '<div class="detail-tools"><button id="btnFav" class="btn small ' + (isFav ? 'primary' : 'ghost') + '" type="button">' + (isFav ? '★ محفوظة في المفضلة' : '☆ حفظ في المفضلة') + '</button></div>' +
+      '<div class="detail-tools"><button id="btnFav" class="btn small ' + (isFav ? 'primary' : 'ghost') + '" type="button">' + (isFav ? '★ محفوظة في المفضلة' : '☆ حفظ في المفضلة') + '</button>' +
+      '<button id="btnExplain" class="btn small ghost" type="button">شرح AI</button></div>' +
       '<label class="field note-field"><span>ملاحظاتك على الصفقة</span><textarea id="noteInput" rows="2" placeholder="اكتب ملاحظتك هنا...">' + esc(state.notes[setupKey(s)] || '') + '</textarea></label>';
   }
 
@@ -1105,7 +1117,8 @@
     state.notify = {
       tgToken: $('tgToken').value.trim(),
       tgChat: $('tgChat').value.trim(),
-      blockNews: !!$('blockNews').checked
+      blockNews: !!$('blockNews').checked,
+      aiFilter: !!$('aiFilter').checked
     };
     try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(state.notify)); } catch (e) { /* تجاهل */ }
     syncNotifyUi();
@@ -1248,7 +1261,7 @@
   function loadNotifyCfg() {
     try {
       var n = JSON.parse(localStorage.getItem(NOTIFY_KEY) || '{}') || {};
-      state.notify = { tgToken: String(n.tgToken || '').trim(), tgChat: String(n.tgChat || '').trim(), blockNews: !!n.blockNews };
+      state.notify = { tgToken: String(n.tgToken || '').trim(), tgChat: String(n.tgChat || '').trim(), blockNews: !!n.blockNews, aiFilter: !!n.aiFilter };
     } catch (e) { state.notify = { tgToken: '', tgChat: '', blockNews: false }; }
     syncNotifyUi();
   }
@@ -1257,6 +1270,7 @@
     if ($('tgToken')) $('tgToken').value = state.notify.tgToken;
     if ($('tgChat')) $('tgChat').value = state.notify.tgChat;
     if ($('blockNews')) $('blockNews').checked = !!state.notify.blockNews;
+    if ($('aiFilter')) $('aiFilter').checked = !!state.notify.aiFilter;
     var b = $('btnNotifPerm');
     if (b) {
       var granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
@@ -1330,6 +1344,16 @@
     });
     Promise.all(jobs).then(function (res) {
       if (state.meta.source !== src) return;
+      state.mtfTrends = res.map(function (r) { return r.t; }).filter(Boolean);
+      // توافق الفريمات
+      var up = state.mtfTrends.filter(function (t) { return t.dir === 'up'; }).length;
+      var down = state.mtfTrends.filter(function (t) { return t.dir === 'down'; }).length;
+      var score = Math.round((up + down ? Math.max(up, down) / state.mtfTrends.length * 100 : 50));
+      if (state.mtfTrends.length && state.analysis && state.analysis.trend && state.analysis.trend.htfDir) {
+        if ((a.trend.htfDir === 'up' && up >= down) || (a.trend.htfDir === 'down' && down >= up)) score = Math.min(100, score + 10);
+      }
+      var el = $('mtfScore');
+      if (el) el.textContent = 'توافق الفريمات: ' + score + '/100' + (up === down ? ' (متضارب)' : (up > down ? ' (صعود)' : ' (هبوط)'));
       grid.innerHTML = res.map(function (r) {
         if (!r.t) return '<div class="mtf-item"><span class="mtf-tf">' + TF_LABEL[r.tf] + '</span><span class="mtf-trend muted">—</span></div>';
         var cls = r.t.dir === 'up' ? 'up' : (r.t.dir === 'down' ? 'down' : 'neutral');
@@ -1388,6 +1412,7 @@
         t.status = 'expired';
         t.resultR = Math.round(r * 100) / 100;
         t.closedAt = lastC.time;
+        t.review = tradeReview(t);
         changed = true;
         return;
       }
@@ -1395,11 +1420,11 @@
         var c = candles[i];
         if (c.time <= t.time) continue;
         if (t.side === 'buy') {
-          if (c.low <= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; changed = true; break; }
-          if (c.high >= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; changed = true; break; }
+          if (c.low <= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
+          if (c.high >= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
         } else {
-          if (c.high >= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; changed = true; break; }
-          if (c.low <= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; changed = true; break; }
+          if (c.high >= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
+          if (c.low <= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
         }
       }
     });
@@ -1433,8 +1458,10 @@
       return '<div class="track-item">' + dir +
         '<span class="t-time">' + fmtDate(t.time) + ' ' + fmtClock(t.time) + ' · ' + esc(TF_LABEL[t.interval] || t.interval) + '</span>' +
         '<span class="t-price">' + fmt(t.entry) + ' → ' + fmt(t.target) + '</span>' +
-        '<span class="t-res">' + st + '</span>' + closeBtn + '</div>';
+        '<span class="t-res">' + st + '</span>' + closeBtn +
+        (t.review ? '<div class="track-review muted small-text">' + esc(t.review).replace(/\n/g, '<br>') + '</div>' : '') + '</div>';
     }).join('');
+    riskAdvice();
   }
 
   function closeTracked(key) {
@@ -1447,6 +1474,7 @@
     t.status = 'closed';
     t.resultR = Math.round(r * 100) / 100;
     t.closedAt = Date.now();
+    t.review = tradeReview(t);
     saveTracked();
     renderTracked();
   }
@@ -1518,6 +1546,135 @@
     try { localStorage.setItem(HELP_KEY, '1'); } catch (e) { /* تجاهل */ }
   }
 
+  // ===================== memory cross-session للشات =====================
+  var CHAT_KEY = 'reversal-ai-chat';
+  function saveChatHistory() {
+    try { localStorage.setItem(CHAT_KEY, JSON.stringify(chatState.history.slice(-50))); } catch (e) { /* تجاهل */ }
+  }
+  function loadChatHistory() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]');
+      if (Array.isArray(arr)) chatState.history = arr.slice(-50);
+    } catch (e) { chatState.history = []; }
+  }
+
+  // ===================== AI: لخص يومي =====================
+  function buildDailyBrief() {
+    var a = state.analysis;
+    if (!a || !a.ok) return 'التحليل لسه بيتحمل.';
+    var price = state.tick && isFinite(state.tick.bid) ? state.tick.bid : a.last.price;
+    var trends = state.mtfTrends || [];
+    var up = trends.filter(function (t) { return t.dir === 'up'; }).length;
+    var down = trends.filter(function (t) { return t.dir === 'down'; }).length;
+    var ls = a.setups.length ? a.setups[a.setups.length - 1] : null;
+    var tracked = state.tracked || [];
+    var closed = tracked.filter(function (t) { return t.status !== 'open'; });
+    var wins = closed.filter(function (t) { return t.resultR > 0; }).length;
+    var highNews = (state.news || []).filter(function (n) { return n.impact === 'High' && n.date >= Date.now() && n.date <= Date.now() + 24 * 3600000; });
+    var lines = [
+      '📅 لخص يومي — ' + new Date().toLocaleDateString('ar-IQ'),
+      '1) الاتجاه: ' + a.trend.label + ' على الفريم الحالي، والفريم الأعلى ' + (a.trend.htfLabel || '-') + '، السعر ' + fmt(price) + '، RSI ' + (a.last.rsi !== null ? a.last.rsi.toFixed(1) : '-') + '.',
+      '2) توافق الفريمات: ' + (trends.length ? (up + ' صعود / ' + down + ' هبوط') : 'غير متوفر') + ' · ATR ' + fmt(a.last.atr) + '.',
+      '3) آخر إشارة: ' + (ls ? (ls.side === 'buy' ? 'شراء' : 'بيع') + ' ثقة ' + ls.score + ' عند ' + fmt(ls.entry) + ' · هدف 2R ' + fmt(ls.tp2) + ' · ' + ls.status : 'لا توجد إشارة حالياً.') + '.',
+      '4) سجل الإشارات: ' + tracked.length + ' إشارة، ' + closed.length + ' مكتملة، ' + wins + ' ربح، إجمالي ' + (closed.reduce(function (s, t) { return s + (t.resultR || 0); }, 0)).toFixed(1) + 'R.',
+      '5) أخبار قوية (24h): ' + (highNews.length ? highNews.slice(0, 3).map(function (n) { return n.title; }).join(' · ') : 'لا توجد.') + '.',
+      '6) خطة: ' + (a.trend.label === 'صاعد' ? 'ابحث عن شراء عند دعم' : (a.trend.label === 'هابط' ? 'ابحث عن بيع عند مقاومة' : 'انتظر كسر/رفض واضح')) + '، وتجنب الدخول ±15 min من خبر قوي.',
+      'ده تحليل تعليمي مش نصيحة استثمارية.'
+    ];
+    return lines.join('\n');
+  }
+
+  // ===================== AI: Risk Advisor =====================
+  function riskAdvice() {
+    var banner = $('riskBanner');
+    if (!banner) return;
+    var tracked = state.tracked || [];
+    var closed = tracked.filter(function (t) { return t.status !== 'open'; });
+    var last3 = closed.slice(0, 3);
+    var losses3 = last3.length === 3 && last3.every(function (t) { return t.resultR < 0; });
+    var highRisk = (+state.risk.riskPct || 0) > 3;
+    var msgs = [];
+    if (losses3) msgs.push('⚠️ 3 خسائر متتالية — خفّض حجم العقد أو توقف مؤقتاً.');
+    if (highRisk) msgs.push('⚠️ نسبة المخاطرة ' + state.risk.riskPct + '% عالية (يفضل 1–2%).');
+    if (msgs.length) { banner.textContent = msgs.join(' '); banner.classList.remove('hidden'); }
+    else { banner.classList.add('hidden'); }
+  }
+
+  // ===================== AI: Backtest Assistant =====================
+  function backtestAdvice() {
+    var a = state.analysis;
+    if (!a || !a.ok) return 'التحليل لسه بيتحمل.';
+    var st = a.stats || {};
+    var lines = ['📊 اقتراحات تحسين (بناءً على الإحصائيات):'];
+    if ((st.winRate || 0) < 45) lines.push('- نسبة النجاح منخفضة: ارفع minScore إلى 68–70 أو فعّل فلتر الفريم الأعلى (align).');
+    else lines.push('- نسبة النجاح جيدة: حافظ على المعايير الحالية.');
+    if ((st.profitFactor || 0) < 1.5 && isFinite(st.profitFactor)) lines.push('- معامل الربح < 1.5: شدّد فلتر ATR (minAtrPct 0.1) وتجنب الفريمات 30m/1h في الجلسات الضعيفة.');
+    if ((st.maxDD || 0) > 8) lines.push('- أقصى تراجع ' + st.maxDD.toFixed(1) + 'R: خفّض maxRiskAtr إلى 1.2 وفعّل فلتر AI.');
+    if ((st.open || 0) > 5) lines.push('- ' + st.open + ' صفقات مفتوحة: horizon قصير (15–20) يغلقها تلقائياً.');
+    if (st.total < 30) lines.push('- بيانات قليلة: فعّل cache التاريخ (تم) وانتظر تراكم الشموع.');
+    lines.push('• هذه اقتراحات تعليمية، اختبرها على بياناتك قبل الاعتماد.');
+    return lines.join('\n');
+  }
+
+  // ===================== AI: News Summarizer =====================
+  function summarizeNews() {
+    var news = (state.news || []).filter(function (n) { return n.date >= Date.now() - 3600000 && n.date <= Date.now() + 24 * 3600000; });
+    if (!news.length) return 'لا توجد أخبار (24h).';
+    var high = news.filter(function (n) { return n.impact === 'High'; });
+    var lines = ['📰 ملخص أخبار (24h):'];
+    if (high.length) lines.push('• أخبار قوية: ' + high.slice(0, 4).map(function (n) { return n.title + ' (' + new Date(n.date).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) + ')'; }).join(' · ') + '.');
+    else lines.push('• لا أخبار قوية — بيئة مناسبة للتداول.');
+    lines.push('• متوسط/منخفض: ' + (news.length - high.length) + ' خبر.');
+    lines.push('• توصية: ' + (high.length ? 'تجنب الدخول ±15 min من كل خبر قوي.' : 'تابع الخطة (2R).'));
+    return lines.join('\n');
+  }
+
+  // ===================== AI: Explain setup =====================
+  function explainSetup() {
+    var s = getSelected() || (state.analysis && state.analysis.setups.length ? state.analysis.setups[state.analysis.setups.length - 1] : null);
+    if (!s) return 'اختر صفقة أولاً.';
+    var a = state.analysis;
+    var lines = [
+      '📖 شرح الصفقة (' + (s.side === 'buy' ? 'شراء' : 'بيع') + '):',
+      '• الثقة ' + s.score + '/100 (' + s.grade + ') — ' + (s.score >= 80 ? 'قوية جداً' : (s.score >= 68 ? 'قوية' : 'متوسطة')) + '.',
+      '• الدخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' (' + (Math.abs(s.entry - s.stop) / s.entry * 100).toFixed(2) + '%) · هدف 2R ' + fmt(s.tp2) + '.',
+      '• RSI ' + (s.rsi !== null ? s.rsi.toFixed(1) : '-') + ' · ATR ' + fmt(s.atr) + ' · الاتجاه ' + (a.trend.label) + ' · الفريم الأعلى ' + (a.trend.htfLabel || '-') + '.',
+      '• الحالة: ' + s.status + (s.resultR ? ' (' + (s.resultR >= 0 ? '+' : '') + s.resultR.toFixed(1) + 'R)' : '') + '.',
+      '• ' + (s.factors && s.factors.filter(function (f) { return f.hit; }).map(function (f) { return f.detail; }).slice(0, 3).join(' · ') || 'عوامل الانعكاس: اجتياح سيولة/رفض.')
+    ];
+    return lines.join('\n');
+  }
+
+  // ===================== AI: What-if =====================
+  function whatIf(text) {
+    var m = String(text || '').match(/([0-9]+(?:\.[0-9]+)?)/);
+    if (!m) return null;
+    var price = +m[1];
+    var a = state.analysis;
+    if (!a || !a.ok) return null;
+    var zones = a.zones || [];
+    var above = zones.filter(function (z) { return z.price > price; }).slice(0, 2);
+    var below = zones.filter(function (z) { return z.price <= price; }).slice(-2);
+    var lines = ['🔮 إذا كسر السعر ' + fmt(price) + ':'];
+    if (above.length) lines.push('• مقاومات فوق: ' + above.map(function (z) { return fmt(z.price); }).join(' · ') + '.');
+    if (below.length) lines.push('• دعوم تحت: ' + below.map(function (z) { return fmt(z.price); }).join(' · ') + '.');
+    lines.push('• الاتجاه ' + a.trend.label + ' · راقب شمعة رفض/اجتياح سيولة قبل الدخول.');
+    lines.push('ده تحليل تعليمي مش نصيحة استثمارية.');
+    return lines.join('\n');
+  }
+
+  // ===================== AI: Trade Review =====================
+  function tradeReview(t) {
+    if (!t) return '';
+    var r = t.resultR || 0;
+    var lines = ['📝 تقييم الصفقة (' + (t.side === 'buy' ? 'شراء' : 'بيع') + ' ' + (TF_LABEL[t.interval] || t.interval) + '):'];
+    if (r > 0) lines.push('• ربح +' + r.toFixed(1) + 'R — الإشارة مطابقة للشروط (ثقة ' + (t.score || '-') + '). استمر على نفس المعايير.');
+    else if (r < 0) lines.push('• خسارة ' + r.toFixed(1) + 'R — راجع: هل كان خبر قوي؟ هل عاكس الاتجاه؟ شدّد فلتر AI/minScore.');
+    else lines.push('• منتهية ' + r.toFixed(1) + 'R — السوق لم يصل للهدف؛ قصّر horizon أو انتظر تأكيد أقوى.');
+    lines.push('• دخول ' + fmt(t.entry) + ' · وقف ' + fmt(t.stop) + ' · هدف ' + fmt(t.target) + '.');
+    return lines.join('\n');
+  }
+
   // ===================== المساعد الذكي (شات) =====================
   function chatScroll() {
     var box = $('chatMessages');
@@ -1534,6 +1691,7 @@
     row.appendChild(bubble);
     box.appendChild(row);
     chatScroll();
+    if (!cls && (role === 'user' || role === 'assistant')) saveChatHistory();
     return row;
   }
 
@@ -1559,6 +1717,15 @@
     var a = state.analysis;
     if (!a || !a.ok) return 'التحليل لسه بيتحمل. استنى ثانية وحاول تاني.';
     var text = String(q || '');
+    if (/ماذا لو|what if|إذا كسر|اذا كسر/i.test(text)) {
+      var w = whatIf(text);
+      if (w) return w;
+    }
+    if (/لخص يومي|daily brief|لخص لي السوق/i.test(text)) return buildDailyBrief();
+    if (/اقترح تحسينات|backtest ai|تحسينات/i.test(text)) return backtestAdvice();
+    if (/لخص.*أخبار|summarize news|ملخص.*أخبار/i.test(text)) return summarizeNews();
+    if (/شرح.*صفقة|explain/i.test(text)) return explainSetup();
+    if (/مخاطرة|risk advisor|مخاطر/i.test(text)) { riskAdvice(); return 'تم تحديث لافتة المخاطرة. ' + ($('riskBanner').classList.contains('hidden') ? 'لا توجد تحذيرات حالياً.' : $('riskBanner').textContent); }
     if (/لخص|3 نقاط|ثلاث/.test(text)) {
       var p0 = state.tick && isFinite(state.tick.bid) ? state.tick.bid : a.last.price;
       var ls = a.setups.length ? a.setups[a.setups.length - 1] : null;
@@ -1604,6 +1771,7 @@
       var ans = chatLocalAnswer(text);
       chatPush('assistant', ans);
       chatState.history.push({ role: 'assistant', content: ans });
+      saveChatHistory();
       return;
     }
     setChatBusy(true);
@@ -1613,6 +1781,7 @@
       if (typing.parentNode) typing.parentNode.removeChild(typing);
       chatPush('assistant', reply);
       chatState.history.push({ role: 'assistant', content: reply });
+      saveChatHistory();
     }).catch(function (err) {
       if (typing.parentNode) typing.parentNode.removeChild(typing);
       chatState.history.pop();
@@ -1625,8 +1794,13 @@
   function initChat() {
     if (chatState.started) return;
     chatState.started = true;
+    loadChatHistory();
     $('chatMessages').innerHTML = '';
-    chatPush('assistant', 'أهلاً 👋 أنا مساعدك للذهب. اضغط أحد الأزرار السريعة أو اسألني عن السوق أو عن أي صفقة.');
+    if (chatState.history.length) {
+      chatState.history.forEach(function (m) { chatPush(m.role === 'assistant' ? 'assistant' : 'user', m.content); });
+    } else {
+      chatPush('assistant', 'أهلاً 👋 أنا مساعدك للذهب. اضغط أحد الأزرار السريعة أو اسألني عن السوق أو عن أي صفقة.');
+    }
   }
 
   // ===================== ربط الأحداث =====================
@@ -1679,6 +1853,9 @@
       if (!s) { sendChat('اقرأ السوق الآن'); return; }
       sendChat('حلل الصفقة ' + (s.side === 'buy' ? 'الشراء' : 'البيع') + ' عند ' + fmt(s.entry));
     });
+    if ($('btnDailyBrief')) $('btnDailyBrief').addEventListener('click', function () { sendChat('لخص يومي'); });
+    if ($('btnBacktestAi')) $('btnBacktestAi').addEventListener('click', function () { sendChat('اقترح تحسينات'); });
+    if ($('btnSumNews')) $('btnSumNews').addEventListener('click', function () { sendChat('لخص الأخبار'); });
 
     $('btnDemo').addEventListener('click', function () {
       stopTicker();
@@ -1693,6 +1870,11 @@
     $('btnRefreshNews').addEventListener('click', function () {
       $('newsUpdated').textContent = 'جارٍ التحديث...';
       loadNews();
+    });
+    // شرح AI على الصفقة المختارة (delegation)
+    if ($('detailBody')) $('detailBody').addEventListener('click', function (e) {
+      if (!e.target.closest('#btnExplain')) return;
+      sendChat('شرح الصفقة');
     });
 
     $('btnPickCsv').addEventListener('click', function () { $('csvInput').click(); });

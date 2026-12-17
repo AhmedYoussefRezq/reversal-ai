@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="انعكاسات الذهب">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="assets/css/style.css?v=11">
+  <link rel="stylesheet" href="assets/css/style.css?v=12">
 </head>
 <body>
 <div class="app">
@@ -97,6 +97,10 @@
         <span>تجاهل الإشارات وقت الأخبار القوية (±15 دقيقة)</span>
         <input id="blockNews" type="checkbox">
       </label>
+      <label class="field field-check">
+        <span>فلتر ذكي (AI): أرسل إشعار فقط إذا تطابقت الفريمات والأخبار</span>
+        <input id="aiFilter" type="checkbox">
+      </label>
       <div class="field field-btn">
         <button id="btnSaveAi" class="btn primary" type="button">حفظ الإعدادات</button>
       </div>
@@ -138,6 +142,7 @@
       <h2>اتجاه الفريمات</h2>
       <span class="muted small-text" id="mtfUpdated"></span>
     </div>
+    <div class="mtf-score" id="mtfScore"></div>
     <div class="mtf-grid" id="mtfGrid"><p class="muted small-text">جارٍ حساب اتجاه الفريمات...</p></div>
   </section>
 
@@ -172,6 +177,7 @@
       </div>
       <div class="field field-btn">
         <button id="btnRefreshNews" class="btn ghost" type="button">تحديث الأخبار</button>
+        <button id="btnSumNews" class="btn ghost small" type="button">لخص الأخبار (AI)</button>
       </div>
     </form>
     <p id="statusMsg" class="status hidden" role="status"></p>
@@ -238,6 +244,7 @@
       <div class="card-head">
         <h2>تفاصيل الصفقة</h2>
         <button id="askSelectedBtn" class="btn small ghost" type="button">اسأل المساعد</button>
+      <button id="btnDailyBrief" class="btn small ghost" type="button">لخص يومي (AI)</button>
       </div>
       <div id="detailBody">
         <p class="muted">اضغط على أي صفقة من الجدول أو من الشارت لعرض تفاصيلها.</p>
@@ -287,6 +294,7 @@
       <h2>سجل الإشارات الحية <span class="badge" id="trackBadge">0</span></h2>
       <button id="btnClearTrack" class="btn ghost small" type="button">مسح السجل</button>
     </div>
+    <div id="riskBanner" class="risk-warn hidden"></div>
     <div class="track-stats" id="trackStats"></div>
     <div class="track-list" id="trackList"></div>
     <p class="muted small-text track-note">كل إشارة تظهر على الموقع تُسجَّل هنا وتتحدث نتيجتها تلقائياً لما يتحقق هدف 2R أو الوقف. السجل محفوظ في متصفحك فقط.</p>
@@ -374,6 +382,6 @@
 <script src="assets/js/engine.js?v=6"></script>
 <script src="assets/js/chart.js?v=10"></script>
 <script src="assets/js/ai.js?v=13"></script>
-<script src="assets/js/app.js?v=16"></script>
+<script src="assets/js/app.js?v=17"></script>
 </body>
 </html>
