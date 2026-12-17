@@ -1,0 +1,52 @@
+name: Telegram Gold Signals
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-signals
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Restore signal state
+        uses: actions/cache/restore@v4
+        with:
+          path: .tg-state.json
+          key: tg-state-${{ github.run_id }}
+          restore-keys: |
+            tg-state-
+
+      - name: Scan gold signals and send to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+        run: node scripts/telegram_signals.js
+
+      - name: Save signal state
+        if: always() && hashFiles('.tg-state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .tg-state.json
+          key: tg-state-${{ github.run_id }}

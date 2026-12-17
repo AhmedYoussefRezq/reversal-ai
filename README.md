@@ -83,3 +83,15 @@ python -m http.server 8000
 - **تحديث أسرع:** تحديث السعر كل 2 ثانية.
 - **PWA:** `manifest.json` + `sw.js` + أيقونات، وزر «تثبيت» يظهر في المتصفحات الداعمة.
 - **الوضع النهاري/الليلي:** زر تبديل في الهيدر + دليل سريع يظهر أول زيارة.
+
+## إشعارات Telegram من GitHub (بدون فتح الموقع)
+
+فيه Workflow في `.github/workflows/telegram-signals.yml` بيعمل فحص كل 5 دقائق على فريمات 15 دقيقة وساعة و4 ساعات، ويبعت الإشارات الجديدة ونتائجها (+2R / -1R) على Telegram.
+
+1. من GitHub: **Settings → Secrets and variables → Actions → New repository secret**.
+2. أضف سرّين:
+   - `TELEGRAM_BOT_TOKEN` = توكن البوت من BotFather.
+   - `TELEGRAM_CHAT_ID` = رقم الشات بتاعك (ابعَت رسالة للبوت، وبعدين افتح `https://api.telegram.org/bot<التوكن>/getUpdates` وشوف `chat.id`).
+   - (أسماء بديلة مدعومة: `TG_BOT_TOKEN` و`TG_CHAT_ID` أو `BOT_TOKEN` و`CHAT_ID`.)
+3. شغّل الـWorkflow يدوياً من تاب **Actions → Telegram Gold Signals → Run workflow** للتجربة.
+4. الأسرار محفوظة على GitHub فقط ومش موجودة في الموقع. لو عايز ترسل إشعارات من المتصفح نفسه، حط التوكن وChat ID في إعدادات الموقع (بتتخزن في متصفحك بس).
