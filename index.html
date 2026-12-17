@@ -7,7 +7,7 @@
   <meta name="description" content="موقع لتحليل الذهب XAUUSD من الموبايل أو الكمبيوتر بدون أي برامج: شارت وأسعار مباشرة وأخبار، واستخراج صفقات من انعكاسات السعر بشرح مدعوم بالذكاء الاصطناعي.">
   <meta name="theme-color" content="#070b14">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1526'/%3E%3Cpath d='M46 22a16 16 0 1 0 2 18' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M46 14v10H36' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/css/style.css?v=8">
+  <link rel="stylesheet" href="assets/css/style.css?v=9">
 </head>
 <body>
 <div class="app">
@@ -234,9 +234,7 @@
             <th>الثقة</th>
             <th>الدخول</th>
             <th>وقف الخسارة</th>
-            <th>الهدف 1</th>
-            <th>الهدف 2</th>
-            <th>العائد</th>
+            <th>الهدف (2R)</th>
             <th>النتيجة</th>
           </tr>
         </thead>
@@ -245,8 +243,8 @@
       <p id="setupsEmpty" class="empty hidden">لا توجد صفقات مطابقة للفلتر الحالي.</p>
     </div>
     <p class="muted small-text table-note">
-      «النتيجة» اختبار تاريخي آلي: الهدف الثاني (2R) ربح إذا تحقق قبل الوقف، والوقف خسارة -1R.
-      الإشارات المعاكسة للاتجاه العام مستبعدة. المفتوحة لم تصل لنتيجة خلال آخر 60 شمعة.
+      «النتيجة» اختبار تاريخي آلي: الهدف (2R) ربح +2R إذا تحقق قبل الوقف، والوقف خسارة -1R، والمفتوحة لم تصل لنتيجة خلال آخر 60 شمعة.
+      كل الصفقات بهدف واحد 2R والعائد 1:2. الإشارات المعاكسة للاتجاه العام مستبعدة.
     </p>
   </section>
 
@@ -276,7 +274,7 @@
         </ol>
         <div class="strategy-notes">
           <p><strong>الدخول:</strong> إغلاق شمعة الانعكاس بإغلاق قوي (داخل أفضل 60% من مداها). <strong>الوقف:</strong> خلف ذيل الاجتياح + 0.6 ATR.</p>
-          <p><strong>الأهداف:</strong> 1R ثم 2R ثم 3R. <strong>الشروط:</strong> الدرجة 62 فأكثر، وإشارة واحدة كل 6 شموع.</p>
+          <p><strong>الهدف:</strong> هدف واحد 2R فقط (العائد 1:2). <strong>الشروط:</strong> الدرجة 62 فأكثر، وإشارة واحدة كل 6 شموع.</p>
           <p><strong>فلتر الفريم الأعلى:</strong> الإشارة لازم تكون متوافقة مع اتجاه فريم أعلى (تجميع كل 6 شموع في شمعة، ومتوسط 8/16). الإشارة عكس اتجاه الفريم الأعلى تُرفض.</p>
           <p><strong>فلتر التذبذب:</strong> الإشارات تُرفض لو ATR أقل من 0.08% من السعر (سوق هادي/ميت) لتفادي الحركة العرضية الضيقة.</p>
           <p><strong>فلتر الجلسة:</strong> على الفريمات القصيرة (5 دقائق–ساعة) الإشارات في جلسة نيويورك 12:00–20:00 UTC فقط. الفريمات 4 ساعات ويومي بدون فلتر جلسة.</p>
@@ -313,8 +311,8 @@
 </div>
 
 <script src="assets/js/engine.js?v=5"></script>
-<script src="assets/js/chart.js?v=7"></script>
-<script src="assets/js/ai.js?v=10"></script>
-<script src="assets/js/app.js?v=13"></script>
+<script src="assets/js/chart.js?v=8"></script>
+<script src="assets/js/ai.js?v=11"></script>
+<script src="assets/js/app.js?v=14"></script>
 </body>
 </html>

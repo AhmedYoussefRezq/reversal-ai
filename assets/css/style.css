@@ -474,7 +474,7 @@ body.chart-fullscreen-on { overflow: hidden; }
 
 /* ===== جدول الصفقات ===== */
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; }
-.trades { width: 100%; border-collapse: collapse; min-width: 740px; font-size: 13px; }
+.trades { width: 100%; border-collapse: collapse; min-width: 640px; font-size: 13px; }
 .trades thead th {
   position: sticky;
   top: 0;

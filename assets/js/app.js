@@ -456,8 +456,8 @@
     var el = $('liveAlert');
     var dir = s.side === 'buy' ? 'شراء' : 'بيع';
     el.className = 'live-alert ' + s.side;
-    el.innerHTML = '<div class="live-alert-main"><strong>🔔 إشارة جديدة: ' + dir + ' ' + esc(state.meta.symbol) + ' على فريم ' + esc(TF_LABEL[state.meta.interval] || state.meta.interval) + '</strong>' +
-      '<span>الثقة ' + s.score + '/100 (' + esc(s.grade) + ') · دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · هدف 1 ' + fmt(s.tp1) + ' · هدف 2 ' + fmt(s.tp2) + '</span></div>' +
+    el.innerHTML =       '<div class="live-alert-main"><strong>🔔 إشارة جديدة: ' + dir + ' ' + esc(state.meta.symbol) + ' على فريم ' + esc(TF_LABEL[state.meta.interval] || state.meta.interval) + '</strong>' +
+      '<span>الثقة ' + s.score + '/100 (' + esc(s.grade) + ') · دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · الهدف (2R) ' + fmt(s.tp2) + '</span></div>' +
       '<div class="live-alert-actions"><button type="button" class="btn small" data-show-setup="' + s.id + '">اعرض على الشارت</button>' +
       '<button type="button" class="btn ghost small" data-close-alert="1">إغلاق</button></div>';
     el.classList.remove('hidden');
@@ -775,9 +775,7 @@
         '<td><span class="score ' + gradeCls + '">' + s.score + '</span><div class="sub">' + esc(s.grade) + '</div></td>' +
         '<td class="num">' + fmt(s.entry) + '</td>' +
         '<td class="num down">' + fmt(s.stop) + '</td>' +
-        '<td class="num up">' + fmt(s.tp1) + '</td>' +
         '<td class="num up">' + fmt(s.tp2) + '</td>' +
-        '<td class="num">1:' + s.rr2 + '</td>' +
         '<td>' + statusBadge(s) + '</td>' +
         '</tr>';
     });
@@ -815,9 +813,7 @@
       '<div class="levels">' +
         level('الدخول', fmt(s.entry), '') +
         level('وقف الخسارة', fmt(s.stop), 'down') +
-        level('الهدف الأول (1R)', fmt(s.tp1), 'up') +
-        level('الهدف الثاني (' + s.rr2 + 'R)', fmt(s.tp2), 'up') +
-        level('الهدف الثالث (' + s.rr3 + 'R)', fmt(s.tp3), 'up') +
+        level('الهدف (' + s.rr2 + 'R)', fmt(s.tp2), 'up') +
         level('المخاطرة', stopPct.toFixed(2) + '%', '') +
         suggestedLotHtml(s) +
       '</div>' +
@@ -1206,7 +1202,7 @@
     if (!s) return '';
     var lot = suggestedLot(s);
     var lotTxt = lot ? ' حجم العقد المقترح: ' + (lot.lots < 0.01 ? 'أقل من 0.01' : lot.lots.toFixed(2)) + ' لوت بمخاطرة $' + lot.riskUsd.toFixed(2) + '.' : '';
-    return 'الصفقة المختارة: ' + (s.side === 'buy' ? 'شراء' : 'بيع') + ' بثقة ' + s.score + '/100، دخول ' + fmt(s.entry) + '، وقف ' + fmt(s.stop) + '، هدف 1 ' + fmt(s.tp1) + '، هدف 2 ' + fmt(s.tp2) + '، هدف 3 ' + fmt(s.tp3) + '، الحالة ' + s.status + '، النتيجة ' + s.resultR.toFixed(2) + 'R.' + lotTxt;
+    return 'الصفقة المختارة: ' + (s.side === 'buy' ? 'شراء' : 'بيع') + ' بثقة ' + s.score + '/100، دخول ' + fmt(s.entry) + '، وقف ' + fmt(s.stop) + '، الهدف (' + s.rr2 + 'R) ' + fmt(s.tp2) + '، الحالة ' + s.status + '، النتيجة ' + s.resultR.toFixed(2) + 'R.' + lotTxt;
   }
 
   function chatLocalAnswer(q) {

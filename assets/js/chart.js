@@ -126,7 +126,7 @@
       if (this.live.price > pMax) pMax = this.live.price;
     }
     if (focus) {
-      [focus.entry, focus.stop, focus.tp1, focus.tp2, focus.tp3].forEach(function (v) {
+      [focus.entry, focus.stop, focus.tp2].forEach(function (v) {
         if (isFinite(v)) { if (v < pMin) pMin = v; if (v > pMax) pMax = v; }
       });
     }
@@ -239,9 +239,7 @@
       ctx.setLineDash([]);
 
       var levels = [
-        { price: focus.tp3, color: '#16a34a', text: 'TP3 ' + fmtPrice(focus.tp3) },
-        { price: focus.tp2, color: '#22c55e', text: 'TP2 ' + fmtPrice(focus.tp2) },
-        { price: focus.tp1, color: '#4ade80', text: 'TP1 ' + fmtPrice(focus.tp1) },
+        { price: focus.tp2, color: '#22c55e', text: 'هدف 2R ' + fmtPrice(focus.tp2) },
         { price: focus.entry, color: C.text, text: 'دخول ' + fmtPrice(focus.entry) },
         { price: focus.stop, color: '#f05252', text: 'وقف ' + fmtPrice(focus.stop) }
       ].sort(function (p, q) { return q.price - p.price; });

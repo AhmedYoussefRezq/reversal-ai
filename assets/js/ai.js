@@ -27,10 +27,10 @@
     var stopPct = Math.abs(setup.entry - setup.stop) / setup.entry * 100;
     lines.push('خطة الدخول: عند ' + f(setup.entry) + '.');
     lines.push('وقف الخسارة: ' + f(setup.stop) + ' (بُعد ' + stopPct.toFixed(2) + '% عن الدخول).');
-    lines.push('الأهداف: ' + f(setup.tp1) + ' (1R) ثم ' + f(setup.tp2) + ' (' + setup.rr2 + 'R) ثم ' + f(setup.tp3) + ' (' + setup.rr3 + 'R).');
+    lines.push('الهدف: ' + f(setup.tp2) + ' (' + setup.rr2 + 'R) — هدف واحد فقط والعائد 1:' + setup.rr2 + '.');
     lines.push('سياق السوق: الاتجاه العام ' + a.trend.label + ' · الفريم الأعلى ' + (a.trend.htfLabel || '-') + '، RSI ' + (setup.rsi !== null ? setup.rsi.toFixed(1) : '-') + '، ATR ' + f(setup.atr) + '.');
     if (setup.status === 'win') {
-      lines.push('نتيجة الاختبار على البيانات: الهدف الثاني (' + setup.rr2 + 'R) تحقق أولاً بنتيجة +' + setup.resultR + 'R قبل ضرب الوقف.');
+      lines.push('نتيجة الاختبار على البيانات: الهدف (' + setup.rr2 + 'R) تحقق أولاً بنتيجة +' + setup.resultR + 'R قبل ضرب الوقف.');
     } else if (setup.status === 'partial') {
       lines.push('نتيجة الاختبار على البيانات: تم جنى نصف الربح عند 1R ونقل الوقف للدخول، والنتيجة +' + setup.resultR + 'R.');
     } else if (setup.status === 'loss') {
@@ -67,7 +67,7 @@
     var last = a.setups.length ? a.setups[a.setups.length - 1] : null;
     if (last) {
       lines.push('آخر إشارة: ' + sideLabel(last.side) + ' بثقة ' + last.score + '/100 (' + last.grade + ') عند ' + f(last.entry) +
-        ' · وقف ' + f(last.stop) + ' · هدف 1 ' + f(last.tp1) + ' · هدف 2 ' + f(last.tp2) + '.');
+        ' · وقف ' + f(last.stop) + ' · الهدف (' + last.rr2 + 'R) ' + f(last.tp2) + '.');
     } else {
       lines.push('آخر إشارة: لا توجد إشارة انعكاس قوية على الشموع المقفولة.');
     }
@@ -103,7 +103,7 @@
       'الرمز: ' + (meta.symbol || '-') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
       'الإشارة: ' + sideLabel(setup.side),
       'درجة الثقة الآلية: ' + setup.score + '/100 (' + setup.grade + ')',
-      'الدخول: ' + f(setup.entry) + ' | الوقف: ' + f(setup.stop) + ' | الأهداف: ' + f(setup.tp1) + ' / ' + f(setup.tp2) + ' / ' + f(setup.tp3),
+      'الدخول: ' + f(setup.entry) + ' | الوقف: ' + f(setup.stop) + ' | الهدف (' + setup.rr2 + 'R): ' + f(setup.tp2) + ' | العائد 1:' + setup.rr2,
       'الاتجاه العام: ' + a.trend.label + ' | RSI: ' + (setup.rsi !== null ? setup.rsi.toFixed(1) : '-') + ' | ATR: ' + f(setup.atr),
       'المحفزات المتحققة:\n' + factors,
       'عوامل غير متوفرة: ' + (missed || 'لا شيء'),
@@ -119,7 +119,7 @@
       return '- ' + (z.kind === 'support' ? 'دعم' : (z.kind === 'resistance' ? 'مقاومة' : 'محايدة')) + ' عند ' + f(z.price) + ' (' + z.touches + ' لمسات)';
     }).join('\n');
     var recent = a.setups.slice(-3).map(function (s) {
-      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' (وقف ' + f(s.stop) + '، هدف1 ' + f(s.tp1) + ')';
+      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' (وقف ' + f(s.stop) + '، هدف ' + s.rr2 + 'R عند ' + f(s.tp2) + ')';
     }).join('\n');
     return [
       'أنت محلل فني محترف للذهب XAUUSD. اكتب "قراءة مباشرة" قصيرة للسوق الآن بالعربية الفصحى المبسطة.',
@@ -348,13 +348,13 @@
       return '- ' + (z.kind === 'support' ? 'دعم' : (z.kind === 'resistance' ? 'مقاومة' : 'محايدة')) + ' عند ' + f(z.price) + ' (' + z.touches + ' لمسات)';
     }).join('\n') || '- لا توجد مناطق واضحة';
     var setups = (a.setups || []).slice(-4).map(function (s) {
-      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' · وقف ' + f(s.stop) + ' · هدف1 ' + f(s.tp2) + ' · الحالة ' + ({ win: 'رابحة', loss: 'خاسرة', open: 'مفتوحة', be: 'تعادل' }[s.status] || s.status);
+      return '- ' + sideLabel(s.side) + ' ثقة ' + s.score + ' عند ' + f(s.entry) + ' · وقف ' + f(s.stop) + ' · هدف ' + f(s.rr2) + 'R عند ' + f(s.tp2) + ' · الحالة ' + ({ win: 'رابحة', loss: 'خاسرة', open: 'مفتوحة', be: 'تعادل' }[s.status] || s.status);
     }).join('\n') || '- لا توجد إشارات';
     var st = a.stats || {};
     return [
       'أنت مساعد تداول عربي مختصر وواضح داخل موقع تحليل انعكاسات الذهب XAUUSD.',
       'جاوب بالعربية الفصحى المبسطة في نقاط قصيرة (أقل من 150 كلمة). اذكر الأرقام. لا تعطي وعوداً بالربح، ووضح أن التحليل تعليمي وليس نصيحة استثمارية.',
-      'قواعد الاستراتيجية: انعكاس بعد اجتياح سيولة أو شمعة رفض أو ابتلاع مع RSI وبولينجر. الإشارات عكس الاتجاه العام أو عكس اتجاه الفريم الأعلى مستبعدة، والدرجة 62 فأكثر، وتُرفض الإشارات لو ATR أقل من 0.08% من السعر. الوقف خلف ذيل الاجتياح + 0.6 ATR. الأهداف 1R ثم 2R ثم 3R. على الفريمات القصيرة فلتر جلسة نيويورك 12:00–20:00 UTC.',
+      'قواعد الاستراتيجية: انعكاس بعد اجتياح سيولة أو شمعة رفض أو ابتلاع مع RSI وبولينجر. الإشارات عكس الاتجاه العام أو عكس اتجاه الفريم الأعلى مستبعدة، والدرجة 62 فأكثر، وتُرفض الإشارات لو ATR أقل من 0.08% من السعر. الوقف خلف ذيل الاجتياح + 0.6 ATR. هدف واحد 2R فقط (عائد 1:2). على الفريمات القصيرة فلتر جلسة نيويورك 12:00–20:00 UTC.',
       '',
       'بيانات السوق الآن:',
       'الرمز: ' + (meta.symbol || 'XAUUSD') + ' · الفريم: ' + (meta.interval || '-') + ' · المصدر: ' + (meta.label || '-'),
