@@ -281,7 +281,7 @@
       }
     }
     if (this.follow) this.viewEnd = n - 1 + Math.max(0, Math.round(count * 0.06));
-    var end = this._clampEnd(this.viewEnd, count, n);
+    var end = Math.floor(this._clampEnd(this.viewEnd, count, n));
     var start = Math.max(0, end - count + 1);
     end = Math.min(end, start + count - 1);
 
