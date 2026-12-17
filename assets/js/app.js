@@ -692,7 +692,8 @@
   }
 
   function strategyOptions(meta) {
-    var o = { lookbackBars: 1500, zoneLookback: 240, minScore: 50, htfFilter: 'none', trendMode: 'all', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
+    var o = { lookbackBars: 1500, zoneLookback: 240, minScore: 50, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: true, allowCounter: true, minAtrPct: 0.05 };
+    if (meta && isIntradayInterval(meta.interval)) { o.sessionStart = 12; o.sessionEnd = 20; }
     var h = 60;
     if (meta && (meta.interval === '5m' || meta.interval === '15m')) h = 20;
     else if (meta && (meta.interval === '30m' || meta.interval === '1h')) h = 30;
@@ -708,7 +709,6 @@
   function applyCandles(candles, meta, opts) {
     opts = opts || {};
     var a = E.analyze(candles, strategyOptions(meta));
-    try { console.log('DEBUG applyCandles', meta.source, meta.interval, 'candles', candles.length, 'last', new Date(candles[candles.length-1].time).toISOString(), 'setups', a.ok ? a.setups.length : a.error, 'open', a.ok ? a.setups.filter(function(s){return s.status==='open';}).length : 0); } catch(e){}
     if (!a.ok) {
       setStatus(a.error, true);
       return;
