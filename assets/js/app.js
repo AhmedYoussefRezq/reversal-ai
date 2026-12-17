@@ -19,7 +19,7 @@
     meta: { symbol: 'XAUUSD', interval: '15m', source: 'demo', label: 'ذهب تجريبي · محاكاة' },
     selectedId: null,
     filter: 'all',
-    aiCfg: { provider: 'gemini', geminiKey: '', groqKey: '', model: '' },
+    aiCfg: { provider: 'gemini', geminiKey: '', groqKey: '', models: { gemini: '', groq: '' } },
     bridge: DEFAULT_BRIDGE,
     source: 'cloud', // cloud = سحابي (أي جهاز) | local = جسر Exness المحلي
     live: false,
@@ -888,6 +888,10 @@
     return state.aiCfg.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
   }
 
+  function currentModel() {
+    return (state.aiCfg.models && state.aiCfg.models[state.aiCfg.provider]) || '';
+  }
+
   function loadAiCfg() {
     try {
       var raw = localStorage.getItem(CFG_KEY);
@@ -900,11 +904,20 @@
           if (c.provider === 'groq') groqKey = c.key;
           else if (c.provider === 'gemini') geminiKey = c.key;
         }
+        var provider = c.provider === 'groq' ? 'groq' : 'gemini';
+        // موديل منفصل لكل مزوّد + توافق مع الإعداد القديم (موديل واحد)
+        var models = { gemini: '', groq: '' };
+        if (c.models && typeof c.models === 'object') {
+          models.gemini = typeof c.models.gemini === 'string' ? c.models.gemini : '';
+          models.groq = typeof c.models.groq === 'string' ? c.models.groq : '';
+        } else if (typeof c.model === 'string' && c.model) {
+          if (provider === 'groq') models.groq = c.model; else models.gemini = c.model;
+        }
         state.aiCfg = {
-          provider: c.provider === 'groq' ? 'groq' : 'gemini',
-          geminiKey: geminiKey,
-          groqKey: groqKey,
-          model: typeof c.model === 'string' ? c.model : ''
+          provider: provider,
+          geminiKey: geminiKey.replace(/\s+/g, ''),
+          groqKey: groqKey.replace(/\s+/g, ''),
+          models: models
         };
       }
     } catch (e) { /* تجاهل */ }
@@ -946,7 +959,7 @@
     $('aiProvider').value = state.aiCfg.provider;
     $('aiKeyGemini').value = state.aiCfg.geminiKey;
     $('aiKeyGroq').value = state.aiCfg.groqKey;
-    $('aiModel').value = state.aiCfg.model;
+    $('aiModel').value = currentModel();
     $('aiModel').placeholder = defaultModel();
     var badge = $('aiBadge');
     if (activeKey()) {
@@ -966,11 +979,17 @@
   }
 
   function saveAiCfg() {
+    var provider = $('aiProvider').value === 'groq' ? 'groq' : 'gemini';
+    var models = {
+      gemini: (state.aiCfg.models && state.aiCfg.models.gemini) || '',
+      groq: (state.aiCfg.models && state.aiCfg.models.groq) || ''
+    };
+    models[provider] = $('aiModel').value.trim();
     state.aiCfg = {
-      provider: $('aiProvider').value === 'groq' ? 'groq' : 'gemini',
-      geminiKey: $('aiKeyGemini').value.trim(),
-      groqKey: $('aiKeyGroq').value.trim(),
-      model: $('aiModel').value.trim()
+      provider: provider,
+      geminiKey: $('aiKeyGemini').value.replace(/\s+/g, ''),
+      groqKey: $('aiKeyGroq').value.replace(/\s+/g, ''),
+      models: models
     };
     var url = $('bridgeUrl').value.trim().replace(/\/+$/, '');
     if (url && /^https?:\/\//i.test(url)) {
@@ -1216,7 +1235,9 @@
     $('btnCloseAi').addEventListener('click', function () { $('aiPanel').classList.add('hidden'); });
     $('btnSaveAi').addEventListener('click', saveAiCfg);
     $('aiProvider').addEventListener('change', function () {
-      $('aiModel').placeholder = this.value === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
+      var p = this.value === 'groq' ? 'groq' : 'gemini';
+      $('aiModel').placeholder = p === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
+      $('aiModel').value = (state.aiCfg.models && state.aiCfg.models[p]) || '';
     });
 
     $('setupsBody').addEventListener('click', function (e) {

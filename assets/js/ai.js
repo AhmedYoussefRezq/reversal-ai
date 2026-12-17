@@ -131,11 +131,15 @@
 
   function requestLLM(prompt, cfg, maxTokens) {
     var provider = cfg.provider === 'groq' ? 'groq' : 'gemini';
-    var key = provider === 'groq' ? cfg.groqKey : cfg.geminiKey;
-    var model = cfg.model || (provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash');
+    var key = (provider === 'groq' ? cfg.groqKey : cfg.geminiKey) || '';
+    var model = '';
+    if (cfg.models && typeof cfg.models === 'object' && cfg.models[provider]) model = cfg.models[provider];
+    if (!model && typeof cfg.model === 'string') model = cfg.model; // توافق مع الإعداد القديم
+    if (!model) model = provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
+    var label = provider === 'groq' ? 'Groq' : 'Gemini';
     var url, options;
 
-    if (!key) return Promise.reject(new Error(provider === 'groq' ? 'أضف مفتاح Groq من الإعدادات أولاً.' : 'أضف مفتاح Gemini من الإعدادات أولاً.'));
+    if (!key) return Promise.reject(new Error('أضف مفتاح ' + label + ' من الإعدادات أولاً.'));
 
     if (provider === 'groq') {
       // Groq متوافق مع صيغة OpenAI
@@ -171,7 +175,10 @@
         try { data = JSON.parse(txt); } catch (e) { data = null; }
         if (!res.ok) {
           var msg = data && data.error && data.error.message ? data.error.message : ('HTTP ' + res.status);
-          throw new Error(msg);
+          if (res.status === 401 || res.status === 403) msg = 'المفتاح غير صالح أو منتهي (' + msg + ') — راجع مفتاح ' + label + ' في الإعدادات.';
+          else if (res.status === 404) msg = 'الموديل "' + model + '" غير متاح على ' + label + ' — غيّر اسم الموديل أو اتركه فاضي للموديل الافتراضي. (' + msg + ')';
+          else if (res.status === 429) msg = 'تجاوزت حد الاستخدام المجاني لـ ' + label + ' — استنى شوية وحاول تاني. (' + msg + ')';
+          throw new Error(label + ': ' + msg);
         }
         if (!data) throw new Error('رد غير صالح من الخدمة.');
         if (provider === 'groq') {
