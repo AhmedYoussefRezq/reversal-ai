@@ -42,6 +42,8 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          LOOP_MS: '30000'
+          LOOP_MAX_MS: '270000'
         run: node scripts/telegram_signals.js
 
       - name: Save signal state

@@ -370,7 +370,7 @@
     stopTicker();
     refreshTick();
     timers.tick = setInterval(refreshTick, 2000);
-    timers.auto = setInterval(refreshAnalysisNow, 600000);
+    timers.auto = setInterval(refreshAnalysisNow, 60000);
   }
 
   function stopTicker() {
@@ -724,8 +724,11 @@
     state.meta = meta;
     state.liveUpdated = Date.now();
     state.selectedId = null;
+    // نختار صفقة مفتوحة إن وجدت، وإلا آخر صفقة فقط — من غير ما نرجّع صفقات قديمة للشارت
+    var pool = a.setups.filter(function (s) { return s.status === 'open'; });
+    if (!pool.length && a.setups.length) pool = [a.setups[a.setups.length - 1]];
     var best = null;
-    a.setups.forEach(function (s) {
+    pool.forEach(function (s) {
       if (!best || s.score > best.score || (s.score === best.score && s.index > best.index)) best = s;
     });
     if (best) state.selectedId = best.id;

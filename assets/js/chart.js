@@ -391,10 +391,13 @@
       ctx.fillRect(cx - cw / 2, top, cw, bh);
     }
 
-    // علامات الصفقات
+    // علامات الصفقات: المفتوحة فقط + صفقات آخر 24 ساعة (من غير الصفقات القديمة)
     var self = this;
+    var lastT = (candles[last] && candles[last].time) || 0;
+    var RECENT_MS = 24 * 3600000;
     (a.setups || []).forEach(function (s) {
       if (s.index < start || s.index > last) return;
+      if (s.status !== 'open' && s.time && lastT - s.time > RECENT_MS) return;
       var isFocus = focus && s.id === focus.id;
       var sx = x(s.index);
       if (s.side === 'buy') {

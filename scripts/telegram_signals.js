@@ -14,6 +14,9 @@ var TFS = String(process.env.TIMEFRAMES || '15m,1h,4h').split(',').map(function 
 var STATE_FILE = process.env.STATE_FILE || path.join(__dirname, '..', '.tg-state.json');
 var DRY_RUN = process.env.DRY_RUN === '1';
 var NEWS_WINDOW_MIN = 15;
+// وضع البحث المستمر: يفضل يفحص كل LOOP_MS مللي ثانية لمدة أقصاها LOOP_MAX_MS
+var LOOP_MS = Math.max(0, parseInt(process.env.LOOP_MS || '0', 10) || 0);
+var LOOP_MAX_MS = Math.max(0, parseInt(process.env.LOOP_MAX_MS || '0', 10) || 0);
 
 var TF_LABEL = { '5m': '5 دقائق', '15m': '15 دقيقة', '30m': '30 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '1d': 'يومي' };
 
@@ -250,7 +253,7 @@ function processTf(tf, state, news, messages) {
   });
 }
 
-function main() {
+function scanOnce() {
   if (!DRY_RUN && (!BOT_TOKEN || !CHAT_ID)) {
     log('⚠️ مفيش Telegram secrets متاحة. أضف TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID في GitHub: Settings → Secrets and variables → Actions.');
     return Promise.resolve();
@@ -287,6 +290,20 @@ function main() {
     }
     log('خلص الفحص. رسائل: ' + messages.length);
   });
+}
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+function main() {
+  if (LOOP_MS <= 0) return scanOnce();
+  var start = Date.now();
+  function step() {
+    return scanOnce().catch(function (e) { log('فشل الفحص: ' + (e && e.message)); }).then(function () {
+      if (Date.now() - start + LOOP_MS > LOOP_MAX_MS) return;
+      return sleep(LOOP_MS).then(step);
+    });
+  }
+  return step();
 }
 
 main().catch(function (e) {
