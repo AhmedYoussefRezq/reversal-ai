@@ -695,10 +695,11 @@ body.chart-fullscreen-on { overflow: hidden; }
 .footer strong { color: #cbd5e1; }
 
 /* ===== الاستجابة ===== */
+.panel { min-width: 0; }
 @media (max-width: 1060px) {
-  .main-grid { grid-template-columns: 1fr; }
+  .main-grid { grid-template-columns: minmax(0, 1fr); }
   .chart-wrap { height: 400px; }
-  .two-col { grid-template-columns: 1fr; }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 620px) {
   .app { padding: 12px 11px 30px; gap: 12px; }
@@ -713,4 +714,11 @@ body.chart-fullscreen-on { overflow: hidden; }
   .field-btn { flex: 1 1 100%; }
   .sum .val { font-size: 19px; }
   .zone { grid-template-columns: 58px 1fr 58px 62px; }
+  .news-item { flex-wrap: wrap; }
+  .news-when { margin-inline-start: auto; }
+  .news-title { overflow-wrap: anywhere; }
+  .headline-item a { overflow-wrap: anywhere; }
+  .live-read-head, .ai-box-head, .card-head { flex-wrap: wrap; }
+  .chart-title { overflow-wrap: anywhere; }
+  .table-hint { display: block; }
 }

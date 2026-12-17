@@ -97,6 +97,10 @@
     $('liveDot').title = on ? 'متصل بمصدر البيانات — الأسعار مباشرة' : 'غير متصل بمصدر البيانات';
   }
 
+  function sourceOfflineText() {
+    return state.source === 'local' ? 'غير متصل بجسر Exness' : 'غير متصل بمصدر البيانات';
+  }
+
   // ===================== طلبات الشبكة =====================
   function getJson(url, timeoutMs) {
     var ctrl = new AbortController();
@@ -378,7 +382,7 @@
       state.prevBid = t.bid;
     } else {
       $('sumBidAsk').textContent = '—';
-      $('sumSpread').textContent = state.source === 'local' ? 'غير متصل بجسر Exness' : 'غير متصل بمصدر البيانات';
+      $('sumSpread').textContent = sourceOfflineText();
       if (state.analysis && state.analysis.ok) $('sumPrice').textContent = fmt(state.analysis.last.price);
     }
   }
@@ -639,7 +643,12 @@
       setStatus(a.error, true);
       return;
     }
-    var prevSelected = state.selectedId;
+    // نحفظ الصفقة المختارة بوقتها واتجاهها (مش بالرقم) عشان التحديث التلقائي ميغيّرش اختيار المستخدم
+    var prevSelected = null;
+    if (opts.keepSelection) {
+      var ps = getSelected();
+      if (ps) prevSelected = ps.time + '|' + ps.side;
+    }
     state.candles = candles;
     state.analysis = a;
     state.meta = meta;
@@ -650,9 +659,9 @@
       if (!best || s.score > best.score || (s.score === best.score && s.index > best.index)) best = s;
     });
     if (best) state.selectedId = best.id;
-    if (opts.keepSelection && prevSelected !== null) {
+    if (prevSelected) {
       for (var i = 0; i < a.setups.length; i++) {
-        if (a.setups[i].id === prevSelected) { state.selectedId = prevSelected; break; }
+        if (a.setups[i].time + '|' + a.setups[i].side === prevSelected) { state.selectedId = a.setups[i].id; break; }
       }
     }
     if (!opts.keepSelection) {
@@ -852,16 +861,17 @@
     var a = state.analysis;
     if (!a || !a.ok) return;
     var st = a.stats;
+    var hasClosed = st.closed > 0;
     var items = [
       ['صفقات مستخرجة', st.total],
       [st.breakevens ? 'مكتملة (ربح / خسارة / تعادل)' : 'مكتملة (ربح / خسارة)', st.wins + ' / ' + st.losses + (st.breakevens ? ' / ' + st.breakevens : '')],
       ['نسبة النجاح', st.closed ? st.winRate.toFixed(1) + '%' : '—'],
-      ['إجمالي النتائج', (st.totalR >= 0 ? '+' : '') + st.totalR.toFixed(1) + 'R'],
-      ['متوسط الربح', '+' + st.avgWinR.toFixed(2) + 'R'],
-      ['متوسط الخسارة', '-' + st.avgLossR.toFixed(2) + 'R'],
-      ['معامل الربح', isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞'],
-      ['التوقع لكل صفقة', (st.expectancy >= 0 ? '+' : '') + st.expectancy.toFixed(2) + 'R'],
-      ['أقصى تراجع', '-' + st.maxDD.toFixed(1) + 'R']
+      ['إجمالي النتائج', hasClosed ? (st.totalR >= 0 ? '+' : '') + st.totalR.toFixed(1) + 'R' : '—'],
+      ['متوسط الربح', st.wins ? '+' + st.avgWinR.toFixed(2) + 'R' : '—'],
+      ['متوسط الخسارة', st.losses ? '-' + st.avgLossR.toFixed(2) + 'R' : '—'],
+      ['معامل الربح', st.losses > 0 ? (isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞') : (st.wins ? '∞' : '—')],
+      ['التوقع لكل صفقة', hasClosed ? (st.expectancy >= 0 ? '+' : '') + st.expectancy.toFixed(2) + 'R' : '—'],
+      ['أقصى تراجع', hasClosed ? '-' + st.maxDD.toFixed(1) + 'R' : '—']
     ];
     $('statGrid').innerHTML = items.map(function (it) {
       return '<div class="stat"><span class="slabel">' + it[0] + '</span><span class="sval">' + it[1] + '</span></div>';
@@ -1250,7 +1260,7 @@
     $('btnSaveAi').addEventListener('click', saveAiCfg);
     $('aiProvider').addEventListener('change', function () {
       var p = this.value === 'groq' ? 'groq' : 'gemini';
-      $('aiModel').placeholder = p === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
+      $('aiModel').placeholder = 'تلقائي — يختار أفضل موديل متاح';
       $('aiModel').value = (state.aiCfg.models && state.aiCfg.models[p]) || '';
     });
 

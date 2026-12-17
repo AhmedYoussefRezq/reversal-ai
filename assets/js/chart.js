@@ -96,17 +96,20 @@
 
     var n = candles.length;
     var focus = this.focus;
+    // عدد الشموع المعروضة يتقل على الشاشات الصغيرة عشان الشموع تبقى واضحة
+    var visible = w < 480 ? 56 : (w < 720 ? 84 : 120);
+    var focusSpan = Math.max(36, Math.round(visible * 0.9));
     var start, end;
     if (focus && focus.index < n) {
-      start = Math.max(0, focus.index - 72);
-      end = Math.min(n - 1, start + 112);
-      start = Math.max(0, end - 112);
+      end = Math.min(n - 1, focus.index + Math.round(focusSpan * 0.35));
+      start = Math.max(0, end - focusSpan + 1);
+      if (start === 0) end = Math.min(n - 1, focusSpan - 1);
     } else {
       end = n - 1;
-      start = Math.max(0, end - 119);
+      start = Math.max(0, end - visible + 1);
     }
 
-    var padL = 8, padR = 78, padT = 16, padB = 26;
+    var padL = 8, padR = w < 420 ? 62 : 78, padT = 16, padB = 26;
     var plotL = padL, plotT = padT;
     var plotW = w - padL - padR, plotH = h - padT - padB;
     var count = end - start + 1;
@@ -152,10 +155,13 @@
     // تواريخ أسفل
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    var stepX = Math.max(1, Math.ceil(count / 6));
+    var labelCount = w < 420 ? 4 : 6;
+    var stepX = Math.max(1, Math.ceil(count / labelCount));
     for (var xi = start; xi <= end; xi += stepX) {
+      var lx = x(xi);
+      if (lx < plotL + 28 || lx > plotL + plotW - 28) continue;
       ctx.fillStyle = C.axis;
-      ctx.fillText(fmtTime(candles[xi].time, true), x(xi), plotT + plotH + 8);
+      ctx.fillText(fmtTime(candles[xi].time, true), lx, plotT + plotH + 8);
     }
 
     // مناطق الدعم والمقاومة
