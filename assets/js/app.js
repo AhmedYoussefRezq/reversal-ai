@@ -1889,6 +1889,17 @@
       updateLiveBar();
       if (state.auto) refreshAnalysisNow();
     });
+    if ($('btnFindTrade')) $('btnFindTrade').addEventListener('click', function () {
+      setStatus('جارٍ البحث عن صفقة جديدة...', true);
+      runLive();
+      setTimeout(function () {
+        var n = state.analysis && state.analysis.setups ? state.analysis.setups.length : 0;
+        var open = state.analysis && state.analysis.setups ? state.analysis.setups.filter(function (s) { return s.status === 'open'; }).length : 0;
+        setStatus('تم البحث: ' + n + ' إشارة (' + open + ' مفتوحة).', true);
+        var el = $('setupsCard') || $('setupsBody');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 4000);
+    });
 
     $('btnFullscreen').addEventListener('click', function () {
       setChartFullscreen(!isChartFullscreen());
