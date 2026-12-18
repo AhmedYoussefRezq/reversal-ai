@@ -13,7 +13,7 @@
     breakdownSell: false,
     horizon: 60,
     targetR: 2,
-    atrStopMult: 0.4,
+    atrStopMult: 0.6,
     allowCounter: true,
     trendMode: 'skipAgainst',
     requireRsi: false,

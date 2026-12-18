@@ -42,7 +42,7 @@ function horizonFor(tf) {
 }
 
 function strategyOptions(tf) {
-  var o = { lookbackBars: 1500, zoneLookback: 240, atrStopMult: 0.4, minRiskAtr: 0.3, maxRiskAtr: 1.5, minScore: 40, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
+  var o = { lookbackBars: 1500, zoneLookback: 240, atrStopMult: 0.6, minRiskAtr: 0.3, maxRiskAtr: 1.5, minScore: 40, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
   if (tf === '15m') o.breakdownSell = true;
   if (isIntraday(tf)) { o.sessionStart = 12; o.sessionEnd = 20; }
   o.horizon = horizonFor(tf);
@@ -211,6 +211,7 @@ function processTf(tf, state, news, messages) {
         var r = t.side === 'buy' ? (lastClose - t.entry) / risk : (t.entry - lastClose) / risk;
         t.status = 'expired';
         t.resultR = Math.round(r * 100) / 100;
+        t.closedAt = Date.now();
         changed = true;
         messages.push({ key: k, text: resultText(tf, t).replace('✅ تحقق الهدف +2R', '⏹ تم إغلاق الصفقة (منتهية)').replace('❌ ضرب الوقف -1R', '⏹ تم إغلاق الصفقة (منتهية)') });
         return;
@@ -221,6 +222,7 @@ function processTf(tf, state, news, messages) {
         if (s.status === 'win' || s.status === 'loss' || s.status === 'expired') {
           t.status = s.status;
           t.resultR = s.resultR;
+          t.closedAt = Date.now();
           changed = true;
           if (s.status === 'win' || s.status === 'loss') messages.push({ key: k, text: resultText(tf, t) });
         }
@@ -259,6 +261,30 @@ function processTf(tf, state, news, messages) {
   });
 }
 
+function sentPerformance(sent) {
+  var list = Object.keys(sent || {}).map(function (k) { return sent[k]; }).filter(function (t) {
+    return t && t.status !== 'open' && isFinite(t.resultR);
+  });
+  var wins = list.filter(function (t) { return t.resultR > 0; });
+  var losses = list.filter(function (t) { return t.resultR < 0; });
+  var grossWin = wins.reduce(function (a, t) { return a + t.resultR; }, 0);
+  var grossLoss = Math.abs(losses.reduce(function (a, t) { return a + t.resultR; }, 0));
+  var totalR = list.reduce(function (a, t) { return a + t.resultR; }, 0);
+  var eq = 0, peak = 0, maxDD = 0;
+  list.slice().sort(function (x, y) { return (x.closedAt || x.time) - (y.closedAt || y.time); }).forEach(function (t) {
+    eq += t.resultR;
+    if (eq > peak) peak = eq;
+    if (peak - eq > maxDD) maxDD = peak - eq;
+  });
+  return { closed: list.length, wins: wins.length, losses: losses.length, totalR: totalR, pf: grossLoss > 0 ? grossWin / grossLoss : (grossWin > 0 ? Infinity : 0), maxDD: maxDD };
+}
+
+function logSentPerformance(state) {
+  var p = sentPerformance(state.sent);
+  if (!p.closed) return;
+  log('أداء الإشارات المرسلة: مكتملة ' + p.closed + ' (ربح ' + p.wins + ' / خسارة ' + p.losses + ')، صافي ' + (p.totalR >= 0 ? '+' : '') + p.totalR.toFixed(2) + 'R، معامل الربح ' + (isFinite(p.pf) ? p.pf.toFixed(2) : '∞') + '، أقصى هبوط ' + p.maxDD.toFixed(2) + 'R');
+}
+
 function scanOnce() {
   if (!DRY_RUN && (!BOT_TOKEN || !CHAT_ID)) {
     log('⚠️ مفيش Telegram secrets متاحة. أضف TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID في GitHub: Settings → Secrets and variables → Actions.');
@@ -289,6 +315,7 @@ function scanOnce() {
       });
     }, Promise.resolve());
   }).then(function () {
+    logSentPerformance(state);
     if (DRY_RUN) return;
     if (state._changed || messages.length) {
       delete state._changed;

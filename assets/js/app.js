@@ -30,7 +30,7 @@
     filter: 'all',
     aiCfg: { provider: 'gemini', geminiKey: '', groqKey: '', models: { gemini: '', groq: '' } },
     risk: { balance: 0, riskPct: 1 },
-    notify: { tgToken: '', tgChat: '', blockNews: false },
+    notify: { tgToken: '', tgChat: '', blockNews: false, soundAlerts: true },
     favs: {},
     notes: {},
     tracked: [],
@@ -692,7 +692,7 @@
   }
 
   function strategyOptions(meta) {
-    var o = { lookbackBars: 1500, zoneLookback: 240, minScore: 40, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
+    var o = { lookbackBars: 1500, zoneLookback: 240, atrStopMult: 0.6, minRiskAtr: 0.3, maxRiskAtr: 1.5, minScore: 40, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
     if (meta && meta.interval === '15m') o.breakdownSell = true;
     if (meta && isIntradayInterval(meta.interval)) { o.sessionStart = 12; o.sessionEnd = 20; }
     var h = 60;
@@ -1126,7 +1126,8 @@
       tgToken: $('tgToken').value.trim(),
       tgChat: $('tgChat').value.trim(),
       blockNews: !!$('blockNews').checked,
-      aiFilter: !!$('aiFilter').checked
+      aiFilter: !!$('aiFilter').checked,
+      soundAlerts: $('soundAlerts') ? !!$('soundAlerts').checked : true
     };
     try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(state.notify)); } catch (e) { /* تجاهل */ }
     syncNotifyUi();
@@ -1269,8 +1270,8 @@
   function loadNotifyCfg() {
     try {
       var n = JSON.parse(localStorage.getItem(NOTIFY_KEY) || '{}') || {};
-      state.notify = { tgToken: String(n.tgToken || '').trim(), tgChat: String(n.tgChat || '').trim(), blockNews: !!n.blockNews, aiFilter: !!n.aiFilter };
-    } catch (e) { state.notify = { tgToken: '', tgChat: '', blockNews: false }; }
+      state.notify = { tgToken: String(n.tgToken || '').trim(), tgChat: String(n.tgChat || '').trim(), blockNews: !!n.blockNews, aiFilter: !!n.aiFilter, soundAlerts: n.soundAlerts !== false };
+    } catch (e) { state.notify = { tgToken: '', tgChat: '', blockNews: false, soundAlerts: true }; }
     syncNotifyUi();
   }
 
@@ -1279,6 +1280,7 @@
     if ($('tgChat')) $('tgChat').value = state.notify.tgChat;
     if ($('blockNews')) $('blockNews').checked = !!state.notify.blockNews;
     if ($('aiFilter')) $('aiFilter').checked = !!state.notify.aiFilter;
+    if ($('soundAlerts')) $('soundAlerts').checked = state.notify.soundAlerts !== false;
     var b = $('btnNotifPerm');
     if (b) {
       var granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
@@ -1323,7 +1325,31 @@
     });
   }
 
+  function playAlertSound() {
+    var n = state.notify || {};
+    if (n.soundAlerts === false) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!state.audioCtx) state.audioCtx = new AC();
+      var ctx = state.audioCtx;
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      var now = ctx.currentTime;
+      [880, 1175].forEach(function (freq, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, now + i * 0.18);
+        g.gain.exponentialRampToValueAtTime(0.25, now + i * 0.18 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.16);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(now + i * 0.18); o.stop(now + i * 0.18 + 0.17);
+      });
+    } catch (e) { /* تجاهل */ }
+  }
+
   function notifySignal(s, newsNear) {
+    playAlertSound();
     var dir = s.side === 'buy' ? 'شراء' : (isBreakdown(s) ? 'بيع بالكسر مع الاتجاه الهابط' : 'بيع');
     var title = 'إشارة ' + dir + ' ' + state.meta.symbol + ' · ' + (TF_LABEL[state.meta.interval] || state.meta.interval);
     var body = 'دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · هدف 2R ' + fmt(s.tp2) + ' · ثقة ' + s.score + '/100' + (newsNear ? ' · ⚠ خبر قوي قريب' : '');
@@ -1471,12 +1497,23 @@
     var wins = closed.filter(function (t) { return t.resultR > 0; }).length;
     var losses = closed.filter(function (t) { return t.resultR < 0; }).length;
     var totalR = closed.reduce(function (sum, t) { return sum + (t.resultR || 0); }, 0);
+    var grossWin = closed.reduce(function (sum, t) { return sum + Math.max(t.resultR || 0, 0); }, 0);
+    var grossLoss = Math.abs(closed.reduce(function (sum, t) { return sum + Math.min(t.resultR || 0, 0); }, 0));
+    var pf = grossLoss > 0 ? grossWin / grossLoss : (grossWin > 0 ? Infinity : 0);
+    var eq = 0, peak = 0, maxDD = 0;
+    closed.slice().sort(function (x, y) { return (x.closedAt || x.time) - (y.closedAt || y.time); }).forEach(function (t) {
+      eq += t.resultR || 0;
+      if (eq > peak) peak = eq;
+      if (peak - eq > maxDD) maxDD = peak - eq;
+    });
     $('trackBadge').textContent = items.length + ' إشارة';
     $('trackStats').innerHTML = [
       ['إجمالي الإشارات', items.length],
-      ['مكتملة (ربح / خسارة)', wins + ' / ' + losses],
+      ['ربح / خسارة', wins + ' / ' + losses],
       ['نسبة النجاح', closed.length ? (wins / closed.length * 100).toFixed(1) + '%' : '—'],
-      ['إجمالي النتائج', closed.length ? (totalR >= 0 ? '+' : '') + totalR.toFixed(1) + 'R' : '—']
+      ['إجمالي النتائج', closed.length ? (totalR >= 0 ? '+' : '') + totalR.toFixed(1) + 'R' : '—'],
+      ['معامل الربح', closed.length ? (isFinite(pf) ? pf.toFixed(2) : '∞') : '—'],
+      ['أقصى هبوط', closed.length ? maxDD.toFixed(1) + 'R' : '—']
     ].map(function (it) { return '<div class="stat"><span class="slabel">' + it[0] + '</span><span class="sval">' + it[1] + '</span></div>'; }).join('');
     if (!items.length) {
       list.innerHTML = '<p class="empty">لسه مفيش إشارات مسجلة. أي إشارة جديدة تظهر على الموقع هتتسجل هنا تلقائياً.</p>';

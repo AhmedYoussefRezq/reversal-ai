@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="انعكاسات الذهب">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="assets/css/style.css?v=13">
+  <link rel="stylesheet" href="assets/css/style.css?v=14">
 </head>
 <body>
 <div class="app">
@@ -85,6 +85,10 @@
         <span>إشعارات المتصفح</span>
         <button id="btnNotifPerm" class="btn ghost" type="button">تفعيل إشعارات المتصفح</button>
       </div>
+      <label class="field field-check">
+        <span>تنبيه صوتي عند إشارة جديدة</span>
+        <input id="soundAlerts" type="checkbox" checked>
+      </label>
       <label class="field">
         <span>Telegram Bot Token (اختياري — إشعارات فريم 15 دقيقة فقط)</span>
         <input id="tgToken" type="text" placeholder="123456:ABC..." autocomplete="off" spellcheck="false" dir="ltr">
@@ -309,7 +313,7 @@
     <div id="riskBanner" class="risk-warn hidden"></div>
     <div class="track-stats" id="trackStats"></div>
     <div class="track-list" id="trackList"></div>
-    <p class="muted small-text track-note">كل إشارة تظهر على الموقع تُسجَّل هنا وتتحدث نتيجتها تلقائياً لما يتحقق هدف 2R أو الوقف. السجل محفوظ في متصفحك فقط.</p>
+    <p class="muted small-text track-note">كل إشارة تظهر على الموقع تُسجَّل هنا وتتحدث نتيجتها تلقائياً لما يتحقق هدف 2R أو الوقف. تقرير الأداء يعرض الربح/الخسارة ونسبة النجاح وصافي R ومعامل الربح وأقصى هبوط. السجل محفوظ في متصفحك فقط.</p>
   </section>
 
   <section class="two-col">
@@ -338,7 +342,7 @@
           <li><strong>بيع بالكسر مع الاتجاه الهابط (فريم 15 دقيقة فقط، 52–58):</strong> اتجاه هابط (EMA20 تحت EMA50 والسعر تحت EMA50) + شمعة بيعية قوية تغلق تحت أدنى قاع آخر 10 شموع. مسموحة طول اليوم.</li>
         </ol>
         <div class="strategy-notes">
-          <p><strong>الدخول:</strong> إغلاق شمعة الإشارة. <strong>الوقف:</strong> خلف ذيل الاجتياح (أو فوق قمة شمعة الكسر) + 0.4 ATR (بحد أدنى 0.3 وأقصى 1.5 ATR).</p>
+          <p><strong>الدخول:</strong> إغلاق شمعة الإشارة. <strong>الوقف:</strong> خلف ذيل الاجتياح (أو فوق قمة شمعة الكسر) + 0.6 ATR (بحد أدنى 0.3 وأقصى 1.5 ATR).</p>
           <p><strong>الهدف:</strong> هدف واحد 2R فقط (العائد 1:2). <strong>الشروط:</strong> الدرجة 40 فأكثر، وإشارة واحدة كل 6 شموع.</p>
           <p><strong>فلتر الاتجاه:</strong> الإشارات عكس الاتجاه العام تُرفض (trendMode=skipAgainst). فلتر الفريم الأعلى غير مفروض.</p>
           <p><strong>شرط الشراء:</strong> إشارة شراء الانعكاس مسموحة فقط لو EMA20 فوق EMA50. إشارة الكسر البيعي بدون هذا الشرط.</p>
@@ -393,9 +397,9 @@
   </div>
 </div>
 
-  <script src="assets/js/engine.js?v=10"></script>
+  <script src="assets/js/engine.js?v=11"></script>
   <script src="assets/js/chart.js?v=17"></script>
-  <script src="assets/js/ai.js?v=19"></script>
-  <script src="assets/js/app.js?v=33"></script>
+  <script src="assets/js/ai.js?v=20"></script>
+  <script src="assets/js/app.js?v=34"></script>
 </body>
 </html>
