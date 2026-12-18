@@ -85,10 +85,11 @@
         <span>إشعارات المتصفح</span>
         <button id="btnNotifPerm" class="btn ghost" type="button">تفعيل إشعارات المتصفح</button>
       </div>
-      <label class="field field-check">
-        <span>تنبيه صوتي عند إشارة جديدة</span>
-        <input id="soundAlerts" type="checkbox" checked>
-      </label>
+      <div class="field">
+        <span>تنبيه صوتي عند إشارة جديدة (يتفعّل تلقائيًا من أول لمسة في الصفحة)</span>
+        <label class="field-check"><input id="soundAlerts" type="checkbox" checked> تفعيل الصوت</label>
+        <span id="audioStatus" class="muted small-text">الصوت هيتفعّل تلقائيًا من أول لمسة في الصفحة</span>
+      </div>
       <label class="field">
         <span>Telegram Bot Token (اختياري — إشعارات فريم 15 دقيقة فقط)</span>
         <input id="tgToken" type="text" placeholder="123456:ABC..." autocomplete="off" spellcheck="false" dir="ltr">
@@ -400,6 +401,6 @@
   <script src="assets/js/engine.js?v=11"></script>
   <script src="assets/js/chart.js?v=17"></script>
   <script src="assets/js/ai.js?v=20"></script>
-  <script src="assets/js/app.js?v=34"></script>
+  <script src="assets/js/app.js?v=36"></script>
 </body>
 </html>

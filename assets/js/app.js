@@ -47,6 +47,7 @@
     refreshing: false,
     lastSeenSetupTime: 0,
     alertTimer: null,
+    audioCtx: null,
     news: [],
     headlines: [],
     newsWarn: '',
@@ -1325,26 +1326,80 @@
     });
   }
 
+  // ===================== الصوت: تفعيل من أول لمسة =====================
+  function getAudioCtx() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!state.audioCtx) state.audioCtx = new AC();
+      return state.audioCtx;
+    } catch (e) { return null; }
+  }
+
+  function syncAudioUi() {
+    var el = $('audioStatus');
+    var ctx = state.audioCtx;
+    var label = !ctx ? 'الصوت هيتفعّل تلقائيًا من أول لمسة في الصفحة'
+      : (ctx.state === 'running' ? 'الصوت جاهز ✓' : 'جارٍ تفعيل الصوت...');
+    if (el) { el.textContent = label; el.className = (ctx && ctx.state === 'running' ? 'up' : 'muted') + ' small-text'; }
+    try { document.documentElement.setAttribute('data-audio', ctx ? ctx.state : 'none'); } catch (e) { /* تجاهل */ }
+  }
+
+  // يتنفذ داخل أول لمسة/ضغطة/لمسة مفتاح من المستخدم عشان المتصفح يسمح بالصوت
+  function unlockAudio() {
+    var ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      if (ctx.state === 'suspended' && ctx.resume) {
+        ctx.resume().then(syncAudioUi).catch(function () {});
+      }
+      // نبضة صامتة قصيرة: تفتح الصوت على سفاري/آيفون بعد أول لمسة
+      var buf = ctx.createBuffer(1, 1, 22050);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch (e) { /* تجاهل */ }
+    syncAudioUi();
+  }
+
+  function installAudioUnlock() {
+    var handler = function () { unlockAudio(); };
+    ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'click'].forEach(function (ev) {
+      var opts = { capture: true, passive: true };
+      window.addEventListener(ev, handler, opts);
+      document.addEventListener(ev, handler, opts);
+    });
+    syncAudioUi();
+  }
+
   function playAlertSound() {
     var n = state.notify || {};
     if (n.soundAlerts === false) return;
+    var ctx = getAudioCtx();
+    if (!ctx) return;
+    function beep() {
+      if (!ctx || ctx.state !== 'running') return;
+      try {
+        var now = ctx.currentTime + 0.02;
+        [880, 1175].forEach(function (freq, i) {
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'sine';
+          o.frequency.value = freq;
+          g.gain.setValueAtTime(0.0001, now + i * 0.18);
+          g.gain.exponentialRampToValueAtTime(0.25, now + i * 0.18 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.16);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(now + i * 0.18); o.stop(now + i * 0.18 + 0.17);
+        });
+      } catch (e) { /* تجاهل */ }
+    }
     try {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!state.audioCtx) state.audioCtx = new AC();
-      var ctx = state.audioCtx;
-      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
-      var now = ctx.currentTime;
-      [880, 1175].forEach(function (freq, i) {
-        var o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = 'sine';
-        o.frequency.value = freq;
-        g.gain.setValueAtTime(0.0001, now + i * 0.18);
-        g.gain.exponentialRampToValueAtTime(0.25, now + i * 0.18 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.16);
-        o.connect(g); g.connect(ctx.destination);
-        o.start(now + i * 0.18); o.stop(now + i * 0.18 + 0.17);
-      });
+      if (ctx.state === 'suspended' && ctx.resume) {
+        ctx.resume().then(function () { syncAudioUi(); beep(); }).catch(function () {});
+      } else {
+        beep();
+      }
     } catch (e) { /* تجاهل */ }
   }
 
@@ -2192,6 +2247,7 @@
   }
 
   function boot() {
+    installAudioUnlock();
     loadTheme();
     purgeOldHist();
     loadAiCfg();
