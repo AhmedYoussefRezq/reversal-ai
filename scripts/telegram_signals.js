@@ -43,6 +43,7 @@ function horizonFor(tf) {
 
 function strategyOptions(tf) {
   var o = { lookbackBars: 1500, zoneLookback: 240, atrStopMult: 0.4, minRiskAtr: 0.3, maxRiskAtr: 1.5, minScore: 40, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
+  if (tf === '15m') o.breakdownSell = true;
   if (isIntraday(tf)) { o.sessionStart = 12; o.sessionEnd = 20; }
   o.horizon = horizonFor(tf);
   return o;
@@ -134,10 +135,14 @@ function signalKey(tf, s) { return [SYMBOL, tf, s.time, s.side].join('|'); }
 
 function dirAr(side) { return side === 'buy' ? 'شراء' : 'بيع'; }
 
+function isBreakdown(s) {
+  return !!(s && (s.breakdown || (s.factors || []).some(function (f) { return f.key === 'breakdown' && f.hit; })));
+}
+
 function newSignalText(tf, s, news) {
   var stopDistPct = Math.abs(s.entry - s.stop) / s.entry * 100;
   var lines = [
-    '🔔 إشارة جديدة: ' + dirAr(s.side) + ' ' + SYMBOL,
+    '🔔 إشارة جديدة: ' + dirAr(s.side) + (isBreakdown(s) ? ' بالكسر مع الاتجاه الهابط ' : ' ') + SYMBOL,
     '📊 الفريم: ' + (TF_LABEL[tf] || tf),
     '⭐ الثقة: ' + s.score + '/100 (' + s.grade + ')',
     '🎯 الدخول: ' + fmtPrice(s.entry),
@@ -146,6 +151,7 @@ function newSignalText(tf, s, news) {
     '📏 مسافة الوقف: ' + stopDistPct.toFixed(2) + '%',
     '🕒 وقت الشمعة: ' + fmtCairo(s.time) + ' (القاهرة)'
   ];
+  if (isBreakdown(s)) lines.splice(2, 0, '🧭 النوع: بيع بالكسر مع الاتجاه الهابط (استمرار للهبوط)');
   if (news) lines.push('⚠️ فيه خبر قوي قريب: ' + news.title + ' — خد بالك.');
   lines.push('— تحليل تعليمي وليس نصيحة استثمارية');
   return lines.join('\n');

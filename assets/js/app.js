@@ -515,7 +515,7 @@
     renderChart();
     renderDetail();
     var el = $('liveAlert');
-    var dir = s.side === 'buy' ? 'شراء' : 'بيع';
+    var dir = s.side === 'buy' ? 'شراء' : (isBreakdown(s) ? 'بيع بالكسر' : 'بيع');
     el.className = 'live-alert ' + s.side;
     el.innerHTML =       '<div class="live-alert-main"><strong>🔔 إشارة جديدة: ' + dir + ' ' + esc(state.meta.symbol) + ' على فريم ' + esc(TF_LABEL[state.meta.interval] || state.meta.interval) + '</strong>' +
       '<span>الثقة ' + s.score + '/100 (' + esc(s.grade) + ') · دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · الهدف (2R) ' + fmt(s.tp2) + (newsNear ? ' · ⚠ خبر قوي قريب' : '') + '</span></div>' +
@@ -693,6 +693,7 @@
 
   function strategyOptions(meta) {
     var o = { lookbackBars: 1500, zoneLookback: 240, minScore: 40, htfFilter: 'none', trendMode: 'skipAgainst', strongClose: false, allowCounter: true, minAtrPct: 0.05 };
+    if (meta && meta.interval === '15m') o.breakdownSell = true;
     if (meta && isIntradayInterval(meta.interval)) { o.sessionStart = 12; o.sessionEnd = 20; }
     var h = 60;
     if (meta && (meta.interval === '5m' || meta.interval === '15m')) h = 20;
@@ -827,6 +828,10 @@
     return '<span class="tag open">مفتوحة ' + (s.resultR >= 0 ? '+' : '') + s.resultR.toFixed(1) + 'R</span>';
   }
 
+  function isBreakdown(s) {
+    return !!(s && (s.breakdown || (s.factors || []).some(function (f) { return f.key === 'breakdown' && f.hit; })));
+  }
+
   function renderTable() {
     var a = state.analysis;
     if (!a || !a.ok) return;
@@ -841,7 +846,7 @@
     var html = '';
     rows.forEach(function (s) {
       var sel = s.id === state.selectedId ? ' class="selected"' : '';
-      var dir = s.side === 'buy' ? '<span class="tag buy">شراء</span>' : '<span class="tag sell">بيع</span>';
+      var dir = s.side === 'buy' ? '<span class="tag buy">شراء</span>' : '<span class="tag sell">بيع' + (isBreakdown(s) ? ' كسر' : '') + '</span>';
       var gradeCls = s.score >= 80 ? 'g3' : (s.score >= 68 ? 'g2' : 'g1');
       html += '<tr data-id="' + s.id + '"' + sel + ' tabindex="0">' +
         '<td>' + (state.favs[setupKey(s)] ? '<span class="fav-star" title="مفضلة">★</span>' : '') + fmtDate(s.time) + '<div class="sub">' + fmtClock(s.time) + '</div></td>' +
@@ -1319,7 +1324,7 @@
   }
 
   function notifySignal(s, newsNear) {
-    var dir = s.side === 'buy' ? 'شراء' : 'بيع';
+    var dir = s.side === 'buy' ? 'شراء' : (isBreakdown(s) ? 'بيع بالكسر مع الاتجاه الهابط' : 'بيع');
     var title = 'إشارة ' + dir + ' ' + state.meta.symbol + ' · ' + (TF_LABEL[state.meta.interval] || state.meta.interval);
     var body = 'دخول ' + fmt(s.entry) + ' · وقف ' + fmt(s.stop) + ' · هدف 2R ' + fmt(s.tp2) + ' · ثقة ' + s.score + '/100' + (newsNear ? ' · ⚠ خبر قوي قريب' : '');
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {

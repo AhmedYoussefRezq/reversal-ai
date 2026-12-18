@@ -10,6 +10,7 @@
     lookbackBars: 500,
     minScore: 45,
     cooldown: 6,
+    breakdownSell: false,
     horizon: 60,
     targetR: 2,
     atrStopMult: 0.4,
@@ -171,6 +172,8 @@
     var ema20 = ema(closes, 20);
     var ema50 = ema(closes, 50);
     var ema200 = ema(closes, Math.min(200, n - 1));
+    // متوسط طويل لإشارة الكسر البيعي: EMA200 لو البيانات كفاية، وإلا EMA100 كبديل
+    var breakdownEma = n >= 220 ? ema200 : ema(closes, Math.min(100, Math.max(20, n - 1)));
     var rsi14 = rsi(closes, 14);
     var atr14 = atr(candles, 14);
     var volSma = sma(vols, 20);
@@ -205,12 +208,14 @@
       if (opts.minAtrPct && (A / c.close) * 100 < opts.minAtrPct) continue;
       if (opts.maxAtrPct && (A / c.close) * 100 > opts.maxAtrPct) continue;
 
+      var inSession = true;
       if (opts.sessionStart !== null && opts.sessionStart !== undefined) {
         var hUTC = new Date(c.time).getUTCHours();
-        var inSession = opts.sessionEnd >= opts.sessionStart
+        inSession = opts.sessionEnd >= opts.sessionStart
           ? (hUTC >= opts.sessionStart && hUTC < opts.sessionEnd)
           : (hUTC >= opts.sessionStart || hUTC < opts.sessionEnd);
-        if (!inSession) continue;
+        // الكسر البيعي مع الاتجاه مسموح طول اليوم؛ الانعكاس يلتزم بالجلسة
+        if (!inSession && !opts.breakdownSell) continue;
       }
 
       var range = Math.max(c.high - c.low, 1e-9);
@@ -224,13 +229,16 @@
       var rHighs = swings.highs.filter(function (s) { return s.index <= i - opts.swingStrength - 1 && s.index >= i - 70; });
 
       // ===== إشارة شراء (انعكاس صاعد) =====
-      var buy = evaluateSide('buy');
+      var buy = inSession ? evaluateSide('buy') : null;
       // ===== إشارة بيع (انعكاس هابط) =====
-      var sell = evaluateSide('sell');
+      var sell = inSession ? evaluateSide('sell') : null;
+      // ===== إشارة بيع بالكسر مع الاتجاه الهابط (15 دقيقة فقط) =====
+      var breakdown = opts.breakdownSell ? evaluateBreakdown(c, i, A) : null;
 
       var pick = null;
       if (buy && sell) pick = buy.score >= sell.score ? buy : sell;
       else pick = buy || sell;
+      if (breakdown && (!pick || pick.side === 'buy' || breakdown.score >= pick.score)) pick = breakdown;
       if (!pick || pick.score < opts.minScore) continue;
 
       var isBuy = pick.side === 'buy';
@@ -412,6 +420,37 @@
       },
       options: opts
     };
+
+    // إشارة بيع بالكسر مع الاتجاه الهابط: اتجاه هابط + إغلاق تحت أدنى قاع 10 شموع + شمعة بيعية قوية
+    function evaluateBreakdown(c, i, A) {
+      if (ema20[i] === null || ema50[i] === null || breakdownEma[i] === null) return null;
+      var isTrendDown = n >= 220
+        ? (ema20[i] < ema50[i] && ema50[i] < breakdownEma[i])
+        : (ema20[i] < ema50[i] && c.close < breakdownEma[i]);
+      if (!isTrendDown) return null;
+      if (i < 12) return null;
+      var lowK = Infinity;
+      for (var k = i - 10; k < i; k++) {
+        if (candles[k].low < lowK) lowK = candles[k].low;
+      }
+      if (!(c.close < lowK)) return null;
+      var range = Math.max(c.high - c.low, 1e-9);
+      var body = Math.abs(c.close - c.open);
+      var strongBear = c.close < c.open && body / range >= 0.5 && (c.high - c.close) / range >= 0.5;
+      if (!strongBear) return null;
+      var factors = [];
+      var score = 0;
+      score += 25;
+      factors.push({ key: 'breakdown', weight: 25, hit: true, detail: 'كسر بيعي مع الاتجاه الهابط: أغلقت الشمعة تحت أدنى قاع آخر 10 شموع عند ' + fmt(lowK) });
+      score += 12;
+      factors.push({ key: 'trend', weight: 12, hit: true, detail: 'الإشارة مع الاتجاه العام (هابط) — استمرار للهبوط مش انعكاس' });
+      score += 15;
+      factors.push({ key: 'strongClose', weight: 15, hit: true, detail: 'شمعة بيعية قوية أغلقت قرب أدنى مستوى لها' });
+      var volHit = !!(volSma[i] && vols[i] > 1.1 * volSma[i]);
+      if (volHit) score += 6;
+      factors.push({ key: 'volume', weight: 6, hit: volHit, detail: volHit ? 'حجم تداول أعلى من المتوسط بنسبة ' + Math.round((vols[i] / volSma[i] - 1) * 100) + '%' : 'لا يوجد تأكيد واضح من الحجم' });
+      return { side: 'sell', score: score, factors: factors, sweepPrice: null, breakdown: true };
+    }
 
     function evaluateSide(side) {
       var isBuy = side === 'buy';

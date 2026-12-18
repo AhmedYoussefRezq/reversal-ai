@@ -421,7 +421,7 @@
       } else {
         var sy = y(candles[s.index].high) - 10 - (isFocus ? 4 : 0);
         tri(ctx, sx, sy, isFocus ? 9 : 6, false, isFocus ? '#ef4444' : 'rgba(239,68,68,0.65)');
-        if (isFocus) label(ctx, 'بيع ' + s.score, sx, sy - 22, '#ef4444');
+        if (isFocus) label(ctx, ((s.breakdown || (s.factors || []).some(function (f) { return f.key === 'breakdown' && f.hit; })) ? 'بيع كسر ' : 'بيع ') + s.score, sx, sy - 22, '#ef4444');
       }
     });
 
