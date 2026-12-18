@@ -10,7 +10,7 @@ var E = require(path.join(__dirname, '..', 'assets', 'js', 'engine.js'));
 
 var SYMBOL = process.env.SYMBOL || 'XAUUSD';
 var CLOUD_BASE = process.env.CLOUD_BASE || 'https://biquote.io';
-var TFS = String(process.env.TIMEFRAMES || '15m,1h,4h').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+var TFS = String(process.env.TIMEFRAMES || '15m').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
 var STATE_FILE = process.env.STATE_FILE || path.join(__dirname, '..', '.tg-state.json');
 var DRY_RUN = process.env.DRY_RUN === '1';
 var NEWS_WINDOW_MIN = 15;

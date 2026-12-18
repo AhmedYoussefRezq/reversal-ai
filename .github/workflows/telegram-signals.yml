@@ -42,6 +42,7 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TIMEFRAMES: '15m'
           LOOP_MS: '30000'
           LOOP_MAX_MS: '21300000'
         run: node scripts/telegram_signals.js

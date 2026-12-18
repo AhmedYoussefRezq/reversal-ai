@@ -481,7 +481,7 @@
       applyCandles(candles, state.meta, { keepSelection: true });
       var a = state.analysis;
       if (!a || !a.ok) return;
-      var latest = a.setups.length ? a.setups[a.setups.length - 1] : null;
+      var latest = tf === '15m' && a.setups.length ? a.setups[a.setups.length - 1] : null;
       if (latest && latest.time > state.lastSeenSetupTime) {
         state.lastSeenSetupTime = latest.time;
         var newsNear = highImpactNewsNear(15);
