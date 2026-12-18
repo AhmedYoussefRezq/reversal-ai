@@ -172,8 +172,6 @@
     var ema20 = ema(closes, 20);
     var ema50 = ema(closes, 50);
     var ema200 = ema(closes, Math.min(200, n - 1));
-    // متوسط طويل لإشارة الكسر البيعي: EMA200 لو البيانات كفاية، وإلا EMA100 كبديل
-    var breakdownEma = n >= 220 ? ema200 : ema(closes, Math.min(100, Math.max(20, n - 1)));
     var rsi14 = rsi(closes, 14);
     var atr14 = atr(candles, 14);
     var volSma = sma(vols, 20);
@@ -423,11 +421,9 @@
 
     // إشارة بيع بالكسر مع الاتجاه الهابط: اتجاه هابط + إغلاق تحت أدنى قاع 10 شموع + شمعة بيعية قوية
     function evaluateBreakdown(c, i, A) {
-      if (ema20[i] === null || ema50[i] === null || breakdownEma[i] === null) return null;
-      var isTrendDown = n >= 220
-        ? (ema20[i] < ema50[i] && ema50[i] < breakdownEma[i])
-        : (ema20[i] < ema50[i] && c.close < breakdownEma[i]);
-      if (!isTrendDown) return null;
+      if (ema20[i] === null || ema50[i] === null) return null;
+      // اتجاه هابط: EMA20 تحت EMA50 والسعر تحت EMA50
+      if (!(ema20[i] < ema50[i] && c.close < ema50[i])) return null;
       if (i < 12) return null;
       var lowK = Infinity;
       for (var k = i - 10; k < i; k++) {
