@@ -307,6 +307,8 @@ button, input, select { font-family: inherit; font-size: 14px; }
 }
 .live-alert.buy { border-color: rgba(34, 197, 94, 0.5); background: rgba(34, 197, 94, 0.12); }
 .live-alert.sell { border-color: rgba(240, 82, 82, 0.5); background: rgba(240, 82, 82, 0.12); }
+.live-alert.win { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.14); }
+.live-alert.loss { border-color: rgba(240, 82, 82, 0.55); background: rgba(240, 82, 82, 0.14); }
 .live-alert-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .live-alert-main strong { font-size: 14px; }
 .live-alert-main span { color: #d7e2f2; font-size: 12.5px; }
@@ -720,6 +722,9 @@ body.chart-fullscreen-on { overflow: hidden; }
 .track-item .t-time { color: var(--muted); font-size: 11.5px; }
 .track-item .t-price { direction: ltr; unicode-bidi: plaintext; font-weight: 600; }
 .track-item .t-res { margin-inline-start: auto; }
+.track-item .t-live { flex-basis: 100%; font-size: 11px; color: var(--muted); direction: ltr; text-align: right; }
+.track-item .t-live.up { color: #22c55e; }
+.track-item .t-live.down { color: #f05252; }
 .track-note { margin-top: 9px; }
 
 /* ===== أدوات التفاصيل والملاحظات ===== */

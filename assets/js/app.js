@@ -459,6 +459,7 @@
     renderChart();
     updateLiveBar();
     updateCountdown();
+    updateTrackedLiveR();
   }
 
   function refreshAnalysisNow() {
@@ -1414,6 +1415,30 @@
     sendTelegram('🔔 ' + title + '\n' + body);
   }
 
+  function notifyTradeResult(t) {
+    playAlertSound();
+    var win = t.status === 'win';
+    var title = (win ? '✅ تحقق الهدف +2R' : '❌ ضرب الوقف -1R') + ' · ' + (t.side === 'buy' ? 'شراء' : 'بيع') + ' ' + t.symbol + ' · ' + (TF_LABEL[t.interval] || t.interval);
+    var body = 'دخول ' + fmt(t.entry) + ' · وقف ' + fmt(t.stop) + ' · هدف ' + fmt(t.target);
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try { new Notification(title, { body: body, tag: 'reversal-result-' + t.key }); } catch (e) { /* تجاهل */ }
+    }
+    sendTelegram('🔔 ' + title + '\n' + body);
+    showResultAlert(t, title, body);
+  }
+
+  function showResultAlert(t, title, body) {
+    var el = $('liveAlert');
+    if (!el) return;
+    el.className = 'live-alert ' + (t.status === 'win' ? 'win' : 'loss');
+    el.innerHTML = '<div class="live-alert-main"><strong>🔔 ' + esc(title) + '</strong>' +
+      '<span>' + esc(body) + '</span></div>' +
+      '<div class="live-alert-actions"><button type="button" class="btn ghost small" data-close-alert="1">إغلاق</button></div>';
+    el.classList.remove('hidden');
+    if (state.alertTimer) clearTimeout(state.alertTimer);
+    state.alertTimer = setTimeout(function () { el.classList.add('hidden'); }, 120000);
+  }
+
   function highImpactNewsNear(minutes) {
     var now = Date.now(), w = (minutes || 15) * 60000;
     return (state.news || []).some(function (it) {
@@ -1498,6 +1523,7 @@
     if (!meta || (meta.source !== 'cloud' && meta.source !== 'exness')) return;
     if (!a || !a.ok || !Array.isArray(candles)) return;
     var changed = false;
+    var newKeys = {};
     var minTime = Date.now() - 2 * 86400000;
     var byKey = {};
     state.tracked.forEach(function (t) { byKey[t.key] = t; });
@@ -1511,6 +1537,7 @@
       };
       state.tracked.unshift(item);
       byKey[k] = item;
+      newKeys[k] = true;
       changed = true;
     });
     state.tracked.forEach(function (t) {
@@ -1528,17 +1555,19 @@
         changed = true;
         return;
       }
+      var closedNow = false;
       for (var i = 0; i < candles.length; i++) {
         var c = candles[i];
         if (c.time <= t.time) continue;
         if (t.side === 'buy') {
-          if (c.low <= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
-          if (c.high >= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
+          if (c.low <= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; t.review = tradeReview(t); changed = true; closedNow = true; break; }
+          if (c.high >= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; t.review = tradeReview(t); changed = true; closedNow = true; break; }
         } else {
-          if (c.high >= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
-          if (c.low <= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; t.review = tradeReview(t); changed = true; break; }
+          if (c.high >= t.stop) { t.status = 'loss'; t.resultR = -1; t.closedAt = c.time; t.review = tradeReview(t); changed = true; closedNow = true; break; }
+          if (c.low <= t.target) { t.status = 'win'; t.resultR = 2; t.closedAt = c.time; t.review = tradeReview(t); changed = true; closedNow = true; break; }
         }
       }
+      if (closedNow && !newKeys[t.key]) notifyTradeResult(t);
     });
     if (changed) saveTracked();
     renderTracked();
@@ -1578,13 +1607,34 @@
       var dir = t.side === 'buy' ? '<span class="tag buy">شراء</span>' : '<span class="tag sell">بيع</span>';
       var st = t.status === 'win' ? '<span class="tag win">ربح +' + t.resultR + 'R</span>' : (t.status === 'loss' ? '<span class="tag loss">خسارة -1R</span>' : (t.status === 'expired' ? '<span class="tag be">منتهية ' + (t.resultR >= 0 ? '+' : '') + t.resultR.toFixed(1) + 'R</span>' : '<span class="tag open">مفتوحة</span>'));
       var closeBtn = t.status === 'open' ? '<button class="btn ghost small" data-close-track="' + t.key + '" type="button">إغلاق الآن</button>' : '';
+      var liveEl = t.status === 'open' ? '<span class="t-live" data-track-live="' + esc(t.key) + '"></span>' : '';
       return '<div class="track-item">' + dir +
         '<span class="t-time">' + fmtDate(t.time) + ' ' + fmtClock(t.time) + ' · ' + esc(TF_LABEL[t.interval] || t.interval) + '</span>' +
         '<span class="t-price">' + fmt(t.entry) + ' → ' + fmt(t.target) + '</span>' +
-        '<span class="t-res">' + st + '</span>' + closeBtn +
+        '<span class="t-res">' + st + '</span>' + closeBtn + liveEl +
         (t.review ? '<div class="track-review muted small-text">' + esc(t.review).replace(/\n/g, '<br>') + '</div>' : '') + '</div>';
     }).join('');
+    updateTrackedLiveR();
     riskAdvice();
+  }
+
+  // ربح/خسارة الصفقات المفتوحة لحظيًا حسب آخر سعر
+  function updateTrackedLiveR() {
+    var els = document.querySelectorAll('[data-track-live]');
+    if (!els.length) return;
+    var price = (state.tick && isFinite(state.tick.bid)) ? state.tick.bid : null;
+    if (price === null && state.analysis && state.analysis.ok) price = state.analysis.last.price;
+    if (price === null) return;
+    var byKey = {};
+    (state.tracked || []).forEach(function (t) { byKey[t.key] = t; });
+    Array.prototype.forEach.call(els, function (el) {
+      var t = byKey[el.getAttribute('data-track-live')];
+      if (!t || t.status !== 'open') { el.textContent = ''; return; }
+      var risk = Math.abs(t.entry - t.stop) || 1;
+      var r = t.side === 'buy' ? (price - t.entry) / risk : (t.entry - price) / risk;
+      el.textContent = 'الآن ' + (r >= 0 ? '+' : '') + r.toFixed(2) + 'R · السعر ' + fmt(price);
+      el.className = 't-live ' + (r >= 0 ? 'up' : 'down');
+    });
   }
 
   function closeTracked(key) {
