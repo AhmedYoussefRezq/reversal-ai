@@ -48,6 +48,7 @@
     lastSeenSetupTime: 0,
     alertTimer: null,
     audioCtx: null,
+    dataBackup: false,
     news: [],
     headlines: [],
     newsWarn: '',
@@ -187,6 +188,37 @@
   }
 
   // ===================== المصدر: سحابي (أي جهاز) =====================
+  function cloudLabel(tf) {
+    return CLOUD_SYMBOL + ' · ' + (TF_LABEL[tf] || tf) + ' · ' + (state.dataBackup ? 'بيانات احتياطية (PAXG معدّلة)' : 'بيانات سحابية');
+  }
+
+  // مصدر احتياطي: شموع PAXGUSDT من Binance مع تعديلها لمستوى XAUUSD بسعر الذهب اللحظي من gold-api
+  function fetchBackupRates(tf) {
+    var iv = TF_MS[tf] ? tf : '15m';
+    return Promise.all([
+      getJson('https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=' + iv + '&limit=1000', 12000),
+      getJson('https://api.gold-api.com/price/XAU', 10000)
+    ]).then(function (res) {
+      var arr = res[0], spot = res[1] && +res[1].price;
+      if (!Array.isArray(arr) || !arr.length) throw new Error('استجابة الاحتياطي غير صالحة');
+      if (!isFinite(spot) || spot <= 0) throw new Error('لا يوجد سعر XAU مرجعي');
+      var now = Date.now();
+      var bars = arr.filter(function (k) { return k && isFinite(+k[0]) && +k[6] < now; }).map(function (k) {
+        return { time: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +(k[5] || 0) };
+      }).filter(function (c) {
+        var d = new Date(c.time).getUTCDay();
+        return d !== 0 && d !== 6;
+      });
+      if (bars.length < 80) throw new Error('عدد شموع الاحتياطي قليل (' + bars.length + ')');
+      var ratio = spot / bars[bars.length - 1].close;
+      bars = bars.map(function (c) {
+        return { time: c.time, open: c.open * ratio, high: c.high * ratio, low: c.low * ratio, close: c.close * ratio, volume: c.volume };
+      });
+      bars.sort(function (a, b) { return a.time - b.time; });
+      return bars;
+    });
+  }
+
   function fetchCloudRates(tf, count) {
     return cloudGet('/api/' + CLOUD_SYMBOL + '/ohlc?interval=' + encodeURIComponent(tf) + '&limit=' + count, 15000).then(function (data) {
       var bars = data && Array.isArray(data.bars) ? data.bars : [];
@@ -200,7 +232,13 @@
       }).filter(function (c) { return isFinite(c.time) && isFinite(c.open) && isFinite(c.high) && isFinite(c.low) && isFinite(c.close); });
       closed.sort(function (a, b) { return a.time - b.time; });
       if (closed.length < 80) throw new Error('عدد الشموع الراجعة قليل (' + closed.length + ')');
+      state.dataBackup = false;
       return mergeHist(tf, closed);
+    }).catch(function (err) {
+      return fetchBackupRates(tf).then(function (bars) {
+        state.dataBackup = true;
+        return mergeHist(tf, bars);
+      }).catch(function () { throw err; });
     });
   }
 
@@ -218,6 +256,12 @@
         stale: !!d.stale,
         dayDiffPercent: d.dayDiffPercent
       };
+    }).catch(function () {
+      return getJson('https://api.gold-api.com/price/XAU', 8000).then(function (d) {
+        var price = d && +d.price;
+        if (!isFinite(price) || price <= 0) throw new Error('لا يوجد سعر مباشر');
+        return { bid: price, ask: price, spread: 0, digits: 2, point: 0.01, time: Date.parse(d.updatedAt) || Date.now(), marketState: 'open', stale: false };
+      });
     });
   }
 
@@ -262,12 +306,12 @@
         symbol: CLOUD_SYMBOL,
         interval: tf,
         source: 'cloud',
-        label: CLOUD_SYMBOL + ' · ' + (TF_LABEL[tf] || tf) + ' · بيانات سحابية'
+        label: cloudLabel(tf)
       });
       startTicker();
       loadNews();
       loadMultiTf();
-      setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — بيانات سحابية مباشرة تعمل من أي جهاز. التحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
+      setStatus('تم تحليل الذهب XAUUSD على فريم ' + (TF_LABEL[tf] || tf) + ' (' + candles.length + ' شمعة مقفولة) — ' + (state.dataBackup ? 'المصدر الأساسي غير متاح، والبيانات الحالية احتياطية من PAXG معدّلة لمستوى XAUUSD والأسعار تقريبية.' : 'بيانات سحابية مباشرة تعمل من أي جهاز.') + ' التحليل يتحدث تلقائياً' + sessionNote({ interval: tf }) + '.');
     }).catch(function (err) {
       stopTicker();
       state.live = false;
@@ -480,6 +524,7 @@
     }
     req.then(function (candles) {
       if (state.meta.source !== src) return;
+      if (src === 'cloud') state.meta.label = cloudLabel(tf);
       applyCandles(candles, state.meta, { keepSelection: true });
       var a = state.analysis;
       if (!a || !a.ok) return;
@@ -1305,6 +1350,38 @@
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return !!(r.ok && j && j.ok); });
     }).catch(function () { return false; });
+  }
+
+  function testAiKey() {
+    var msg = $('aiTestMsg');
+    var provider = $('aiProvider').value === 'groq' ? 'groq' : 'gemini';
+    var gemKey = ($('aiKeyGemini').value || '').replace(/\s+/g, '');
+    var groqKey = ($('aiKeyGroq').value || '').replace(/\s+/g, '');
+    var key = provider === 'groq' ? groqKey : gemKey;
+    var label = provider === 'groq' ? 'Groq' : 'Gemini';
+    if (!key) {
+      if (msg) { msg.textContent = 'اكتب مفتاح ' + label + ' الأول.'; msg.className = 'error small-text'; }
+      return;
+    }
+    if (!state.analysis || !state.analysis.ok) {
+      if (msg) { msg.textContent = 'استنى تحليل البيانات يظهر الأول.'; msg.className = 'error small-text'; }
+      return;
+    }
+    var cfg = {
+      provider: provider,
+      geminiKey: gemKey,
+      groqKey: groqKey,
+      models: { gemini: '', groq: '' }
+    };
+    cfg.models[provider] = ($('aiModel').value || '').trim();
+    if (msg) { msg.textContent = 'جارٍ اختبار الاتصال...'; msg.className = 'muted small-text'; }
+    AI.chat([{ role: 'user', content: 'اختبار اتصال مختصر: رد بكلمة واحدة فقط: جاهز' }], state.analysis, state.tick, state.meta, state.newsWarn || '', cfg)
+      .then(function (txt) {
+        if (msg) { msg.textContent = 'اتصال AI شغال ✓ — ' + String(txt || '').trim().slice(0, 80); msg.className = 'up small-text'; }
+      })
+      .catch(function (e) {
+        if (msg) { msg.textContent = 'فشل الاتصال: ' + (e && e.message ? e.message : e); msg.className = 'error small-text'; }
+      });
   }
 
   function testTelegramSend() {
@@ -2255,6 +2332,7 @@
     // ===== الإشعارات =====
     $('btnNotifPerm').addEventListener('click', requestNotifPerm);
     if ($('btnTestTg')) $('btnTestTg').addEventListener('click', testTelegramSend);
+    if ($('btnTestAi')) $('btnTestAi').addEventListener('click', testAiKey);
 
     // ===== الوضع النهاري والدليل =====
     $('btnTheme').addEventListener('click', toggleTheme);
