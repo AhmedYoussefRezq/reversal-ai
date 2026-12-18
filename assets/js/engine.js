@@ -18,6 +18,7 @@
     trendMode: 'skipAgainst',
     requireRsi: false,
     strongClose: false,
+    buyEmaUp: true,
     sessionStart: null,
     sessionEnd: null,
     exitMode: 'fixed',
@@ -450,6 +451,8 @@
 
     function evaluateSide(side) {
       var isBuy = side === 'buy';
+      // شراء الانعكاس مسموح فقط لو EMA20 فوق EMA50 (اتجاه قصير صاعد)
+      if (isBuy && opts.buyEmaUp && !(ema20[i] !== null && ema50[i] !== null && ema20[i] > ema50[i])) return null;
       if (opts.strongClose) {
         if (isBuy && (c.close - c.low) / range < 0.5) return null;
         if (!isBuy && (c.high - c.close) / range < 0.5) return null;
